@@ -1,0 +1,13 @@
+/target
+*.profraw
+*.profdata
+.DS_Store
+.claude/
+.codex/
+.mcp.json
+CLAUDE.md
+*.env
+.env
+profile/
+state.json
+lock
