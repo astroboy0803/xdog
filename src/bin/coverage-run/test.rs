@@ -101,6 +101,9 @@ fn report_filter_keeps_only_project_sources_and_rewrites_paths() {
 
 #[test]
 fn empty_profile_sets_and_missing_matching_tool_are_reported() {
+    let _guard = ENV_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let root = temp_dir();
     assert!(collect_profiles(&root)
         .unwrap_err()

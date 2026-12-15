@@ -116,13 +116,18 @@ pub fn prepare_profile_dir(path: &Path) -> Result<(), ChromeError> {
 }
 
 pub fn launch_args(config: &ChromeConfig) -> Vec<String> {
-    let mut a = vec![
-        "--remote-debugging-pipe".into(),
+    let mut a = Vec::new();
+    if config.mode != ChromeMode::Login {
+        a.push("--remote-debugging-pipe".into());
+    }
+    a.extend([
         format!("--user-data-dir={}", config.profile_dir.display()),
         "--no-first-run".into(),
         "--no-default-browser-check".into(),
-        "--disable-sync".into(),
-    ];
+    ]);
+    if config.mode != ChromeMode::Login {
+        a.push("--disable-sync".into());
+    }
     if config.mode == ChromeMode::Headless {
         a.push("--headless=new".into());
     }
@@ -238,6 +243,22 @@ fn spawn_chrome_resolved(
     #[cfg(unix)]
     {
         use std::os::unix::process::CommandExt;
+        if config.mode == ChromeMode::Login {
+            let mut cmd = Command::new(binary);
+            cmd.args(&args);
+            cmd.process_group(0);
+            cmd.stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null());
+            let child = cmd.spawn().map_err(ChromeError::Io)?;
+            let process_group = Some(child.id() as i32);
+            return Ok(ChromeProcess {
+                child: Some(child),
+                process_group,
+                cdp_writer: None,
+                cdp_reader: None,
+            });
+        }
         let input = make_pipe().map_err(ChromeError::Io)?;
         let output = match make_pipe() {
             Ok(v) => v,

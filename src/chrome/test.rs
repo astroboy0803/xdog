@@ -81,16 +81,74 @@ fn launch_args_enforce_pipe_and_no_tcp_port() {
             binary: None,
             profile_dir: d.join("p"),
             mode,
-            initial_url: None,
+            initial_url: Some("https://x.com/i/flow/login".into()),
         });
-        assert!(a.contains(&"--remote-debugging-pipe".into()));
         assert!(a.iter().any(|s| s.starts_with("--user-data-dir=")));
         assert!(!a.iter().any(|s| s.contains("--remote-debugging-port")));
+        if mode == ChromeMode::Login {
+            assert!(!a.contains(&"--remote-debugging-pipe".into()));
+            assert!(!a.contains(&"--disable-sync".into()));
+            assert!(!a.contains(&"--headless=new".into()));
+            assert!(a.contains(&"--no-first-run".into()));
+            assert!(a.contains(&"--no-default-browser-check".into()));
+            assert!(a.contains(&"https://x.com/i/flow/login".into()));
+        } else {
+            assert!(a.contains(&"--remote-debugging-pipe".into()));
+            assert!(a.contains(&"--disable-sync".into()));
+        }
         if mode == ChromeMode::Headless {
             assert!(a.contains(&"--headless=new".into()));
         } else {
             assert!(!a.contains(&"--headless=new".into()));
         }
+    }
+    fs::remove_dir_all(d).unwrap();
+}
+
+#[cfg(unix)]
+#[test]
+fn login_mode_spawns_clean_chrome_without_cdp_file_descriptors() {
+    let d = temp();
+    let script = d.join("fake-login-chrome");
+    let args_path = d.join("captured-args");
+    fs::write(
+        &script,
+        format!(
+            "#!/bin/sh\nprintf '%s\\n' \"$@\" > '{}'\n",
+            args_path.display()
+        ),
+    )
+    .unwrap();
+    use std::os::unix::fs::PermissionsExt;
+    fs::set_permissions(&script, fs::Permissions::from_mode(0o700)).unwrap();
+    let mut process = spawn_chrome(&ChromeConfig {
+        binary: Some(script),
+        profile_dir: d.join("isolated-login-profile"),
+        mode: ChromeMode::Login,
+        initial_url: Some("https://x.com/i/flow/login".into()),
+    })
+    .unwrap();
+    assert!(process.cdp_writer.is_none());
+    assert!(process.cdp_reader.is_none());
+    process.child.as_mut().unwrap().wait().unwrap();
+    process.shutdown();
+
+    let args = fs::read_to_string(args_path).unwrap();
+    for expected in [
+        "--no-first-run",
+        "--no-default-browser-check",
+        "--user-data-dir=",
+        "https://x.com/i/flow/login",
+    ] {
+        assert!(args.contains(expected), "missing {expected}: {args}");
+    }
+    for forbidden in [
+        "--remote-debugging-pipe",
+        "--remote-debugging-port",
+        "--disable-sync",
+        "--headless",
+    ] {
+        assert!(!args.contains(forbidden), "unexpected {forbidden}: {args}");
     }
     fs::remove_dir_all(d).unwrap();
 }

@@ -9,7 +9,7 @@
 | [`src/bin/coverage-run.rs`](../src/bin/coverage-run.rs) | `a515ea122a78450987d94f9435e5b36f5cc834ac16796ce55fbdee7b8b08a1e7` | [specs/bin/coverage-run/spec.md](bin/coverage-run/spec.md) |
 | [`src/bin/coverage-gate.rs`](../src/bin/coverage-gate.rs) | `99e9b5226aee02f65ce4a6e3acb4a3a7daffc5e62f8cfac1d9a9f5cc80326553` | [specs/bin/coverage-gate/spec.md](bin/coverage-gate/spec.md) |
 | [`src/cdp/mod.rs`](../src/cdp/mod.rs) | `9c647f66c6d38d3aa2660ae962c70ef914f10cc3c2d9df9e4330aacdbd677fc6` | [specs/cdp/spec.md](cdp/spec.md) |
-| [`src/chrome/mod.rs`](../src/chrome/mod.rs) | `dbce39bdf857953f10241ecc231270034111e8d6d5795f5a2bfc4bda2cd5058d` | [specs/chrome/spec.md](chrome/spec.md) |
+| [`src/chrome/mod.rs`](../src/chrome/mod.rs) | `b0da36d7827d0458de68fba08a721cd03997eae427144e9d663eefb714546c96` | [specs/chrome/spec.md](chrome/spec.md) |
 | [`src/x/mod.rs`](../src/x/mod.rs) | `699ade77127da0207a71e7dd9613929f64b81a0a4f616430b6f9ce26b6f93bca` | [specs/x/spec.md](x/spec.md) |
 | [`src/cli/mod.rs`](../src/cli/mod.rs) | `c55dbc6c119cbc6202048397381a0edc95d3ec336266d2ca5558c766dcdb8ea0` | [specs/cli/spec.md](cli/spec.md) |
 | [`src/lib.rs`](../src/lib.rs) | `22fa6c43821a8a73cabbf19a2cff07ab307bb8ebfc816df32978d6a8a43e7d38` | [specs/cli/spec.md](cli/spec.md) |
