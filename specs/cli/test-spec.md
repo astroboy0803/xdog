@@ -37,6 +37,20 @@
 - **When**：執行 `xdog status --format json`。
 - **Then**：結束碼 `0`，JSON 明確回報權限警告，且完全未呼叫任何網路或瀏覽器後端。
 
+### CLI-T06：離線端到端串接 CLI、CDP、X 解析與原子輸出
+對應規格：[spec.md](spec.md) `CLI-02`、`CLI-03`
+- **Given**：假 CDP 傳輸回傳合成推文資料與暫存資料目錄。
+- **When**：透過 `xdog fetch --out` 執行完整流程。
+- **Then**：結束碼 `0`，Markdown 包含來源與正文，輸出檔由 `0600` 原子寫入。
+
+### CLI-T07：binary 入口保留無效網址的語意結束碼
+對應規格：[spec.md](spec.md) `CLI-02`、`CLI-03`
+- **Given**：假後端與非法外部網址。
+- **When**：透過 binary 入口呼叫 `run_main_with`。
+- **Then**：回傳結束碼 `2`，不呼叫後端。
+
+`src/lib.rs` 僅宣告並匯出各正式模組，沒有獨立執行行為；其行為由各模組測試驗證。
+
 ## 案例追溯（P1 實作後同步實際測試名稱）
 
 | 案例 ID | 預定測試位置（P1 建立） | 測試類型 | 執行類別 | 驗證重點 |
@@ -46,3 +60,5 @@
 | CLI-T03 | `src/cli/test.rs`／`cli::test::exit_codes_for_partial_failed_and_safety_errors` | 單元 | 預設 | 結束碼 0/11/12/13/14 精確 |
 | CLI-T04 | `src/cli/test.rs`／`cli::test::lock_busy_returns_immediately_without_queue` | 單元 | 預設 | 結束碼 15 立即返回 |
 | CLI-T05 | `src/cli/test.rs`／`cli::test::status_offline_reports_profile_permission_warning` | 單元 | 預設 | 離線回報警告且零網路呼叫 |
+| CLI-T06 | `tests/e2e_offline.rs`／`offline_fetch_runs_cli_cdp_x_and_atomic_output` | 整合 | 預設 | 假 CDP 傳輸穿過 X 解析、CLI 與 `0600` 原子輸出 |
+| CLI-T07 | `src/main/test.rs`／`test::main_maps_invalid_url_to_semantic_exit_code` | 單元 | 預設 | binary 入口將非法 URL 映射為結束碼 2 |

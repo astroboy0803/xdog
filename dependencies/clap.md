@@ -7,7 +7,7 @@
 | 類別 | Rust 直接依賴 |
 | 精確版本與來源 | `clap@4.6.10`（已鎖定於 `Cargo.lock`；`https://crates.io/crates/clap`） |
 | 用途 | 解析 `xdog` 子指令（`login`、`fetch`、`status`）、旗標、環境變數預設值與說明訊息 |
-| 查證方式與日期 | `2026-12-14`；crates.io 官方資訊查核（實際 `Cargo.lock` 鎖定與建置待 P1.1） |
+| 查證方式與日期 | `2026-12-15`；crates.io 官方資訊查核，`Cargo.lock` 鎖定並完成 `cargo test --locked` 與 Clippy |
 
 ### 官方文件
 

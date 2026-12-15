@@ -1,0 +1,17 @@
+[package]
+name = "xdog"
+version = "0.1.0"
+edition = "2021"
+description = "Offline-first X.com content capture CLI"
+license = "MIT"
+
+[dependencies]
+clap = { version = "4", features = ["derive"] }
+libc = "0.2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true

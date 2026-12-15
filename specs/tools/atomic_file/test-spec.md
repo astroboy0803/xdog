@@ -4,6 +4,8 @@
 
 - 遵循 [SDD 規範](../../../standards/sdd/standard.md) 與 [專案測試要求](../../../standards/project/testing.md)。
 
+`src/tools/mod.rs` 僅宣告並匯出工具模組，沒有獨立執行行為；原子寫入行為由本檔案例驗證。
+
 ## BDD 案例
 
 ### AF-T01：原子寫入建立 `0600` 檔案且覆蓋不留殘檔

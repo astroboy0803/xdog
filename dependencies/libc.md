@@ -7,7 +7,7 @@
 | 類別 | Rust 直接依賴 |
 | 精確版本與來源 | `libc@0.2.191`（已鎖定於 `Cargo.lock`；`https://crates.io/crates/libc`） |
 | 用途 | 提供 Unix（macOS／Linux）低階系統呼叫：`pipe`、`dup2`（將管線掛接至 Chrome 子行程 FD 3/4）與 `flock`（Profile 獨佔檔案鎖） |
-| 查證方式與日期 | `2026-12-14`；crates.io 官方資訊查核（實際 `Cargo.lock` 鎖定與建置待 P1.1） |
+| 查證方式與日期 | `2026-12-15`；crates.io 官方資訊查核，`Cargo.lock` 鎖定並完成 `cargo test --locked` 與 Clippy |
 
 ### 官方文件
 
@@ -16,7 +16,7 @@
 
 ### 已核對契約與限制
 
-- 僅限用於 `src/chrome/`（子行程 `pre_exec` 碰撞安全掛接 FD 3/4 與 `setpgid` 建立獨立 process group）與 `src/tools/file_lock.rs`（`flock` 非阻塞鎖），以及 `src/cdp/`（`poll` 逾時讀取），不散布於業務邏輯模組。
+- 僅限用於 `src/chrome/`（子行程 `pre_exec` 掛接 FD 3/4 與 process group 回收）、`src/tools/file_lock.rs`（`flock` 非阻塞鎖）及 `src/cdp/`（`poll` 逾時讀取），不散布於業務邏輯模組。
 - 所有 `unsafe` 呼叫須集中封裝並逐一驗證回傳值與 `errno`；`pre_exec` 內僅允許 async-signal-safe 系統呼叫（禁止記憶體配置、日誌與 mutex）。
 
 ### 適用 Patch

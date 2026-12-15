@@ -51,4 +51,4 @@ flowchart TD
 
 - **雙帳號隔離**：無頭 Linux 伺服器建議僅登入次要抓取帳號（獨立 `--data-dir`）；主力帳號留在本機，嚴禁跨機共用同一已登入 Profile。
 - **零網路監聽面**：CDP 走匿名 POSIX pipe（FD 3/4），無任何 TCP port；無頭 Linux `xdog login` 的臨時 `xvfb+x11vnc+novnc` 嚴格綁定 `127.0.0.1` 並於登入結束立即終止。
-- **與 `gchat` 及 Phase 2 演進**：維持獨立 SDD repo 避免探索期互相牽動；資料模型與 URL 來源完全解耦，Phase 2 僅需新增歷史記錄（書籤資料夾／Likes）網址清單擷取器即可直接串接。
+- **Phase 2 演進**：資料模型與 URL 來源完全解耦，Phase 2 僅需新增歷史記錄（書籤資料夾／Likes）網址清單擷取器即可直接串接。

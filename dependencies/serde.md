@@ -6,8 +6,8 @@
 |---|---|
 | 類別 | Rust 直接依賴 |
 | 精確版本與來源 | `serde@1.0.230`（`https://crates.io/crates/serde`）、`serde_json@1.0.157`（`https://crates.io/crates/serde_json`）；已鎖定於 `Cargo.lock` |
-| 用途 | 序列化／反序列化 CDP JSON-RPC 訊息、本機 `sessions.json` 狀態檔與 CLI `--json` 輸出 |
-| 查證方式與日期 | `2026-12-14`；crates.io 官方資訊查核（實際 `Cargo.lock` 鎖定與建置待 P1.1） |
+| 用途 | 序列化／反序列化 CDP JSON-RPC 訊息、X 擷取資料與 CLI JSON 輸出 |
+| 查證方式與日期 | `2026-12-15`；crates.io 官方資訊查核，`Cargo.lock` 鎖定並完成 `cargo test --locked` 與 Clippy |
 
 ### 官方文件
 
@@ -25,4 +25,4 @@
 
 ## 基本使用方式
 
-用於 `src/cdp/` 編解碼 CDP JSON-RPC 幀、`src/session/` 讀寫 `sessions.json`，以及 `src/cli/` 格式化 `--json` 輸出。
+用於 `src/cdp/` 編解碼 CDP JSON-RPC 幀、`src/x/` 序列化擷取資料，以及 `src/cli/` 格式化 JSON 輸出。
