@@ -19,3 +19,5 @@
 | 案例 ID | 預定測試位置（P1 建立） | 測試類型 | 執行類別 | 前置資料與失敗控制 | 實際呼叫 | 結果與副作用檢查 | 測試後清理 |
 |---|---|---|---|---|---|---|---|
 | AF-T01 | `src/tools/atomic_file/test.rs`／`tools::atomic_file::test::write_atomic_0600_replaces_and_sets_mode` | 單元 | 預設 | 暫存目錄 | `write_atomic_0600` | 內容、權限 `0600` 與無殘檔 | 自動清除暫存目錄 |
+
+補充錯誤路徑測試：`tools::atomic_file::test::reports_parent_and_rename_failures_without_leaving_temporary_files`、`tools::atomic_file::test::writes_in_current_directory_when_destination_has_no_parent_component` 與 `tools::atomic_file::test::retries_name_collisions_and_stops_after_bounded_attempts` 使用暫存檔案系統驗證失敗清理、相對路徑及有界重試。

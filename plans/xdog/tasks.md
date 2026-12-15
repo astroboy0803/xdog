@@ -2,7 +2,7 @@
 
 > 僅追蹤未完成待辦；完成項目移除並更新對應正式文件，歷史由 Git 追溯。
 
-## 當前階段：P1（Phase 1 核心模組 BDD／TDD 實作與 CI／Release）
+## 當前階段：P3（macOS 本機真實 Chrome 顯式驗收；需使用者授權）
 
 - [x] 初始化 `Cargo.toml`（僅 4 直接依賴：`clap`、`libc`、`serde`、`serde_json`）並鎖定 `Cargo.lock`
 - [x] TDD 實作 `src/tools/atomic_file.rs` 與 `src/tools/file_lock.rs`
@@ -15,8 +15,8 @@
 ## 後續階段
 
 ### P2：Coverage Gate 與 SHA-256 索引核對
-- [ ] 建立 `config/coverage.toml`、`src/bin/coverage-run.rs`、`src/bin/coverage-gate.rs` 及對應 SDD
-- [ ] 執行 `coverage-run` ＋ `coverage-gate` 確認 `src/` 自研正式檔逐檔 Line coverage ≥ 90%
+- [x] 建立 `config/coverage.toml`、`src/bin/coverage-run.rs`、`src/bin/coverage-gate.rs` 及對應 SDD
+- [x] 執行 `coverage-run` ＋ `coverage-gate` 確認 `src/` 自研正式檔逐檔 Line coverage ≥ 90%
 - [x] 同步更新 `specs/index.md` 全部正式檔 SHA-256 雜湊
 
 ### P3：macOS 本機真實 Chrome 顯式驗收（須使用者明示授權）

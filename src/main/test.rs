@@ -24,7 +24,7 @@ impl FetchBackend for Noop {
 fn main_maps_invalid_url_to_semantic_exit_code() {
     assert_eq!(
         run_main_with(
-            [
+            vec![
                 "xdog".into(),
                 "fetch".into(),
                 "https://invalid.example/".into()
@@ -32,5 +32,17 @@ fn main_maps_invalid_url_to_semantic_exit_code() {
             &mut Noop
         ),
         2
+    );
+}
+
+#[test]
+fn main_emits_help_and_version_with_success_codes() {
+    assert_eq!(
+        run_main_with(vec!["xdog".into(), "--help".into()], &mut Noop),
+        0
+    );
+    assert_eq!(
+        run_main_with(vec!["xdog".into(), "--version".into()], &mut Noop),
+        0
     );
 }

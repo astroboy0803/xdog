@@ -41,3 +41,5 @@
 | CDP-T02 | `src/cdp/test.rs`／`cdp::test::client_buffers_network_events_and_matches_responses` | 單元 | 預設 | 假 `CdpTransport` | `call`, `drain_events` | 成功／錯誤配對與事件順序正確 | 無 |
 | CDP-T03 | `src/cdp/test.rs`／`cdp::test::event_queue_overflow_prioritizes_network_events` | 單元 | 預設 | 小容量佇列混合事件 | `drain_events`, `dropped_events` | 優先保留 Network 事件且計數正確 | 無 |
 | CDP-T04 | `src/cdp/test.rs`／`cdp::test::poll_events_respects_deadline` | 單元 | 預設 | 合成 UnixStream | `poll_events` | 準時返回不死鎖 | 離開 scope 關閉 |
+
+P2 邊界案例：`cdp::test::pipe_rejects_oversized_invalid_utf8_and_transport_failures`、`cdp::test::poll_errors_close_invalid_pipe_and_zero_deadline_times_out`、`cdp::test::network_overflow_drops_oldest_network_event_when_no_other_event_can_be_evicted` 與 `cdp::test::event_polling_stops_after_non_event_and_reports_bad_frames` 分別驗證錯誤輸入、poll 失敗及佇列無可淘汰項目等離線路徑。

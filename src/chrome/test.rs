@@ -19,6 +19,8 @@ fn temp() -> PathBuf {
 }
 #[test]
 fn resolve_binary_precedence_and_not_found() {
+    assert_eq!(platform_name(true), "macos");
+    assert_eq!(platform_name(false), "linux");
     let d = temp();
     let a = d.join("a");
     let b = d.join("b");
@@ -43,6 +45,11 @@ fn resolve_binary_precedence_and_not_found() {
         resolve_chrome_binary(Some(&d.join("missing")), None, "unsupported"),
         Err(ChromeError::BinaryNotFound(_))
     ));
+    assert_eq!(configured_binary(Some(&a), None, "linux").unwrap(), a);
+    assert_eq!(
+        configured_binary(None, Some(b.to_str().unwrap()), "linux").unwrap(),
+        b
+    );
     fs::remove_dir_all(d).unwrap();
 }
 #[test]
@@ -114,5 +121,153 @@ fn spawn_fd_pipe_and_reap_on_drop() {
     assert_eq!(&out, b"ok\0");
     p.shutdown();
     assert!(p.child.is_none());
+    fs::remove_dir_all(d).unwrap();
+}
+
+#[cfg(unix)]
+#[test]
+fn xvfb_wrapper_launches_the_supplied_fake_binary_and_preserves_fd_pipe() {
+    use std::io::{Read, Write};
+    let d = temp();
+    let fake_chrome = d.join("fake-chrome");
+    let xvfb = d.join("fake-xvfb-run");
+    fs::write(
+        &fake_chrome,
+        b"#!/bin/sh\nIFS= read -r data <&3\nprintf 'xvfb-ok\\000' >&4\n",
+    )
+    .unwrap();
+    fs::write(&xvfb, b"#!/bin/sh\n[ \"$1\" = -a ] && shift\nexec \"$@\"\n").unwrap();
+    use std::os::unix::fs::PermissionsExt;
+    fs::set_permissions(&fake_chrome, fs::Permissions::from_mode(0o700)).unwrap();
+    fs::set_permissions(&xvfb, fs::Permissions::from_mode(0o700)).unwrap();
+    let mut process = spawn_chrome_resolved(
+        &ChromeConfig {
+            binary: Some(fake_chrome.clone()),
+            profile_dir: d.join("isolated"),
+            mode: ChromeMode::Xvfb,
+            initial_url: None,
+        },
+        &fake_chrome,
+        &xvfb,
+    )
+    .unwrap();
+    process
+        .cdp_writer
+        .as_mut()
+        .unwrap()
+        .write_all(b"ping\n")
+        .unwrap();
+    let mut reply = [0; 8];
+    process
+        .cdp_reader
+        .as_mut()
+        .unwrap()
+        .read_exact(&mut reply)
+        .unwrap();
+    assert_eq!(&reply, b"xvfb-ok\0");
+    process.shutdown();
+    fs::remove_dir_all(d).unwrap();
+}
+
+#[cfg(unix)]
+#[test]
+fn failed_child_spawn_closes_the_session_and_drop_is_idempotent() {
+    let d = temp();
+    let error = match spawn_chrome(&ChromeConfig {
+        binary: Some(d.join("missing-chrome")),
+        profile_dir: d.join("profile"),
+        mode: ChromeMode::Headless,
+        initial_url: None,
+    }) {
+        Ok(_) => panic!("a missing executable must fail to spawn"),
+        Err(error) => error,
+    };
+    assert!(matches!(error, ChromeError::Io(_)));
+    assert!(error.to_string().contains("Io"));
+
+    let script = d.join("immediate-exit");
+    fs::write(&script, b"#!/bin/sh\nexit 0\n").unwrap();
+    use std::os::unix::fs::PermissionsExt;
+    fs::set_permissions(&script, fs::Permissions::from_mode(0o700)).unwrap();
+    let mut process = spawn_chrome(&ChromeConfig {
+        binary: Some(script),
+        profile_dir: d.join("other-profile"),
+        mode: ChromeMode::Login,
+        initial_url: None,
+    })
+    .unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(10));
+    process.shutdown();
+    process.shutdown();
+    fs::remove_dir_all(d).unwrap();
+}
+
+#[cfg(unix)]
+#[test]
+fn xvfb_login_builds_the_temporary_bridge_without_connecting_to_external_services() {
+    let d = temp();
+    let fake_chrome = d.join("fake-login-chrome");
+    let xvfb = d.join("fake-login-xvfb");
+    fs::write(
+        &fake_chrome,
+        b"#!/bin/sh\nIFS= read -r data <&3\nprintf 'login-ok\\000' >&4\n",
+    )
+    .unwrap();
+    // The wrapper discards the bridge command and launches only the local fixture binary.
+    fs::write(
+        &xvfb,
+        b"#!/bin/sh\n[ \"$1\" = -a ] && shift\nshift 4\nexec \"$@\"\n",
+    )
+    .unwrap();
+    use std::os::unix::fs::PermissionsExt;
+    fs::set_permissions(&fake_chrome, fs::Permissions::from_mode(0o700)).unwrap();
+    fs::set_permissions(&xvfb, fs::Permissions::from_mode(0o700)).unwrap();
+    let mut process = spawn_chrome_resolved(
+        &ChromeConfig {
+            binary: Some(fake_chrome.clone()),
+            profile_dir: d.join("login-profile"),
+            mode: ChromeMode::Xvfb,
+            initial_url: Some("https://x.com/i/flow/login".into()),
+        },
+        &fake_chrome,
+        &xvfb,
+    )
+    .unwrap();
+    use std::io::{Read, Write};
+    process
+        .cdp_writer
+        .as_mut()
+        .unwrap()
+        .write_all(b"login\n")
+        .unwrap();
+    let mut reply = [0; 9];
+    process
+        .cdp_reader
+        .as_mut()
+        .unwrap()
+        .read_exact(&mut reply)
+        .unwrap();
+    assert_eq!(&reply, b"login-ok\0");
+    process.shutdown();
+    fs::remove_dir_all(d).unwrap();
+}
+
+#[cfg(unix)]
+#[test]
+fn shutdown_terminates_a_still_running_fixture_child_and_its_group() {
+    use std::os::unix::fs::PermissionsExt;
+    let d = temp();
+    let script = d.join("long-running-fixture");
+    fs::write(&script, b"#!/bin/sh\nsleep 5\n").unwrap();
+    fs::set_permissions(&script, fs::Permissions::from_mode(0o700)).unwrap();
+    let mut process = spawn_chrome(&ChromeConfig {
+        binary: Some(script),
+        profile_dir: d.join("profile"),
+        mode: ChromeMode::Headless,
+        initial_url: None,
+    })
+    .unwrap();
+    process.shutdown();
+    assert!(process.child.is_none());
     fs::remove_dir_all(d).unwrap();
 }

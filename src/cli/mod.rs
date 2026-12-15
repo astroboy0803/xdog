@@ -88,11 +88,23 @@ pub trait FetchBackend {
 }
 
 pub fn data_dir(explicit: Option<PathBuf>) -> PathBuf {
+    data_dir_from(explicit, env::var_os("XDOG_DATA_DIR"), env::var_os("HOME"))
+}
+fn data_dir_from(
+    explicit: Option<PathBuf>,
+    configured: Option<std::ffi::OsString>,
+    home: Option<std::ffi::OsString>,
+) -> PathBuf {
     explicit
-        .or_else(|| env::var_os("XDOG_DATA_DIR").map(PathBuf::from))
-        .unwrap_or_else(|| {
-            PathBuf::from(env::var_os("HOME").unwrap_or_default()).join(".local/share/xdog")
-        })
+        .or_else(|| configured.map(PathBuf::from))
+        .unwrap_or_else(|| PathBuf::from(home.unwrap_or_default()).join(".local/share/xdog"))
+}
+fn platform_name(is_macos: bool) -> &'static str {
+    if is_macos {
+        "macos"
+    } else {
+        "linux"
+    }
 }
 pub fn exit_code(error: &XError) -> i32 {
     match error {
@@ -123,7 +135,11 @@ fn error_diagnostic(error: &XError) -> &'static str {
     }
 }
 
-pub fn run<I: IntoIterator<Item = String>, B: FetchBackend>(args: I, backend: &mut B) -> RunOutput {
+pub fn run<I: IntoIterator<Item = String>>(args: I, backend: &mut dyn FetchBackend) -> RunOutput {
+    run_args(args.into_iter().collect(), backend)
+}
+
+fn run_args(args: Vec<String>, backend: &mut dyn FetchBackend) -> RunOutput {
     let cli = match Cli::try_parse_from(args) {
         Ok(c) => c,
         Err(e) => {
@@ -287,11 +303,7 @@ pub fn run<I: IntoIterator<Item = String>, B: FetchBackend>(args: I, backend: &m
             let binary = chrome::resolve_chrome_binary(
                 chrome_bin.as_deref(),
                 env::var("XDOG_CHROME_BIN").ok().as_deref(),
-                if cfg!(target_os = "macos") {
-                    "macos"
-                } else {
-                    "linux"
-                },
+                platform_name(cfg!(target_os = "macos")),
             )
             .ok();
             #[derive(Serialize)]

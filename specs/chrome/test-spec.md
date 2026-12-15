@@ -41,3 +41,5 @@
 | CHR-T02 | `src/chrome/test.rs`／`chrome::test::prepare_profile_enforces_0700_and_blocks_default` | 單元 | 預設 | 暫存目錄＋預設路徑 | `prepare_profile_dir` | `0700` 權限且拒絕主力路徑 | 自動清除暫存目錄 |
 | CHR-T03 | `src/chrome/test.rs`／`chrome::test::launch_args_enforce_pipe_and_no_tcp_port` | 單元 | 預設 | 三種 `ChromeConfig` | 參數建構函式 | 必含 pipe／獨立 dir、無 port | 無 |
 | CHR-T04 | `src/chrome/test.rs`／`chrome::test::spawn_fd_pipe_and_reap_on_drop` | 單元 | 預設 | 假 FD 3/4 腳本 | `spawn_chrome`, `Drop` | 管線可通且子行程乾淨回收 | 自動清除暫存目錄 |
+
+P2 邊界案例：`chrome::test::xvfb_wrapper_launches_the_supplied_fake_binary_and_preserves_fd_pipe`、`chrome::test::failed_child_spawn_closes_the_session_and_drop_is_idempotent`、`chrome::test::xvfb_login_builds_the_temporary_bridge_without_connecting_to_external_services` 與 `chrome::test::shutdown_terminates_a_still_running_fixture_child_and_its_group` 驗證顯式 binary 優先、Xvfb 啟動錯誤及安全回收。

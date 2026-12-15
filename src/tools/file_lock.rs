@@ -36,17 +36,24 @@ impl FileLock {
         #[cfg(unix)]
         {
             use std::os::fd::AsRawFd;
-            // SAFETY: `file` owns a valid descriptor for the duration of this call.
-            let rc = unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) };
-            if rc != 0 {
-                let e = io::Error::last_os_error();
-                if e.kind() == io::ErrorKind::WouldBlock {
-                    return Err(LockError::Busy);
-                }
-                return Err(LockError::Io(e));
-            }
+            lock_descriptor(file.as_raw_fd())?;
         }
         Ok(Self { file })
+    }
+}
+
+#[cfg(unix)]
+fn lock_descriptor(fd: std::os::fd::RawFd) -> Result<(), LockError> {
+    // SAFETY: callers pass the descriptor owned by an open File; the test also verifies EBADF handling.
+    let rc = unsafe { libc::flock(fd, libc::LOCK_EX | libc::LOCK_NB) };
+    if rc == 0 {
+        return Ok(());
+    }
+    let error = io::Error::last_os_error();
+    if error.kind() == io::ErrorKind::WouldBlock {
+        Err(LockError::Busy)
+    } else {
+        Err(LockError::Io(error))
     }
 }
 impl Drop for FileLock {

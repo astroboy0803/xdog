@@ -1053,6 +1053,9 @@ fn thread_items(root: &Value, author: &str, target_id: &str) -> Vec<ThreadItem> 
     let mut cursor = target_parent.clone();
     let mut visited = BTreeSet::new();
     while let Some(parent) = cursor {
+        if parent == target_id {
+            break;
+        }
         if !visited.insert(parent.clone()) {
             break;
         }

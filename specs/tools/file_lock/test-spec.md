@@ -17,3 +17,5 @@
 | 案例 ID | 預定測試位置（P1 建立） | 測試類型 | 執行類別 | 前置資料與失敗控制 | 實際呼叫 | 結果與副作用檢查 | 測試後清理 |
 |---|---|---|---|---|---|---|---|
 | FL-T01 | `src/tools/file_lock/test.rs`／`tools::file_lock::test::try_acquire_exclusive_and_release_on_drop` | 單元 | 預設 | 暫存目錄鎖檔 | `FileLock::try_acquire` | 衝突回 `Busy`、Drop 後可重取 | 自動清除暫存目錄 |
+
+補充錯誤路徑測試：`tools::file_lock::test::lock_creation_reports_io_errors_and_formats_busy_error` 驗證不可建立鎖檔時回報 I/O 錯誤及 Busy 診斷格式。

@@ -1,0 +1,6 @@
+# Coverage includes every maintained Rust source file in src/.
+source_root = "src"
+include = ["src/**/*.rs"]
+exclude = ["src/**/test.rs", "tests/**"]
+line_threshold = 90.0
+report = "target/coverage/report.json"

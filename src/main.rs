@@ -1,9 +1,6 @@
 use xdog::cli::{self, FetchBackend, SystemBackend};
 
-pub fn run_main_with<I: IntoIterator<Item = String>, B: FetchBackend>(
-    args: I,
-    backend: &mut B,
-) -> i32 {
+pub fn run_main_with(args: Vec<String>, backend: &mut dyn FetchBackend) -> i32 {
     let result = cli::run(args, backend);
     if !result.stdout.is_empty() {
         print!("{}", result.stdout)
@@ -14,7 +11,7 @@ pub fn run_main_with<I: IntoIterator<Item = String>, B: FetchBackend>(
     result.code
 }
 fn main() {
-    let code = run_main_with(std::env::args(), &mut SystemBackend);
+    let code = run_main_with(std::env::args().collect(), &mut SystemBackend);
     std::process::exit(code)
 }
 

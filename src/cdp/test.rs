@@ -1,6 +1,23 @@
 use super::*;
 use std::io::Cursor;
 
+struct BrokenWriter;
+impl Write for BrokenWriter {
+    fn write(&mut self, _: &[u8]) -> std::io::Result<usize> {
+        Err(std::io::Error::other("write failed"))
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        Err(std::io::Error::other("flush failed"))
+    }
+}
+
+struct BrokenReader;
+impl Read for BrokenReader {
+    fn read(&mut self, _: &mut [u8]) -> std::io::Result<usize> {
+        Err(std::io::Error::other("read failed"))
+    }
+}
+
 #[test]
 fn pipe_transport_nul_framing_eof_and_limits() {
     let mut writer = Vec::new();
@@ -115,4 +132,108 @@ fn poll_events_respects_deadline() {
     let before = Instant::now();
     assert!(c.poll_events(Duration::from_millis(20)).unwrap().is_empty());
     assert!(before.elapsed() >= Duration::from_millis(10));
+}
+
+#[test]
+fn pipe_rejects_oversized_invalid_utf8_and_transport_failures() {
+    let mut too_long =
+        PipeTransport::with_limits(Vec::<u8>::new(), Cursor::new(Vec::<u8>::new()), 2);
+    assert!(matches!(
+        too_long.send_frame("long"),
+        Err(CdpError::Protocol(_))
+    ));
+    let mut failed_write = PipeTransport::new(BrokenWriter, Cursor::new(Vec::<u8>::new()));
+    assert!(matches!(
+        failed_write.send_frame("x"),
+        Err(CdpError::Transport(_))
+    ));
+    let mut failed_flush = PipeTransport::new(BrokenWriter, Cursor::new(Vec::<u8>::new()));
+    assert!(matches!(
+        failed_flush.send_frame(""),
+        Err(CdpError::Transport(_))
+    ));
+    let mut bad_utf8 = PipeTransport::new(Vec::<u8>::new(), Cursor::new(vec![0xff, 0]));
+    assert!(matches!(
+        bad_utf8.recv_frame(Instant::now() + Duration::from_secs(1)),
+        Err(CdpError::Protocol(_))
+    ));
+    let mut too_long =
+        PipeTransport::with_limits(Vec::<u8>::new(), Cursor::new(b"abc\0".to_vec()), 2);
+    assert!(matches!(
+        too_long.recv_frame(Instant::now() + Duration::from_secs(1)),
+        Err(CdpError::Protocol(_))
+    ));
+    let mut failed_read = PipeTransport::new(Vec::<u8>::new(), BrokenReader);
+    assert!(matches!(
+        failed_read.recv_frame(Instant::now() + Duration::from_secs(1)),
+        Err(CdpError::Transport(_))
+    ));
+}
+
+#[cfg(unix)]
+#[test]
+fn poll_errors_close_invalid_pipe_and_zero_deadline_times_out() {
+    let mut invalid =
+        PipeTransport::new(Vec::<u8>::new(), Cursor::new(b"x\0".to_vec())).with_poll_fd(i32::MAX);
+    assert_eq!(
+        invalid.recv_frame(Instant::now() + Duration::from_secs(1)),
+        Err(CdpError::Closed)
+    );
+    let mut no_time =
+        PipeTransport::new(Vec::<u8>::new(), Cursor::new(Vec::<u8>::new())).with_poll_fd(0);
+    assert_eq!(no_time.recv_frame(Instant::now()), Err(CdpError::Timeout));
+}
+
+#[test]
+fn network_overflow_drops_oldest_network_event_when_no_other_event_can_be_evicted() {
+    let fake = Fake {
+        incoming: [
+            event("Network.requestWillBeSent", 1),
+            event("Network.loadingFinished", 2),
+            event("Network.loadingFailed", 3),
+            json!({"id":1,"result":{}}).to_string(),
+        ]
+        .into(),
+        outgoing: vec![],
+    };
+    let mut client = CdpClient::with_event_limit(fake, 2);
+    client
+        .call("A", json!({}), Some("session"), Duration::from_secs(1))
+        .unwrap();
+    let kept = client.drain_events();
+    assert_eq!(kept.len(), 2);
+    assert_eq!(kept[0]["method"], "Network.loadingFinished");
+    assert_eq!(kept[1]["method"], "Network.loadingFailed");
+    assert_eq!(client.dropped_events(), 1);
+}
+
+#[test]
+fn event_polling_stops_after_non_event_and_reports_bad_frames() {
+    let fake = Fake {
+        incoming: [
+            event("Network.loadingFinished", 1),
+            json!({"id":9,"result":{}}).to_string(),
+        ]
+        .into(),
+        outgoing: vec![],
+    };
+    let mut client = CdpClient::new(fake);
+    assert_eq!(client.poll_events(Duration::from_secs(1)).unwrap().len(), 1);
+    let bad_json = Fake {
+        incoming: ["not-json".into()].into(),
+        outgoing: vec![],
+    };
+    assert!(matches!(
+        CdpClient::new(bad_json).poll_events(Duration::from_secs(1)),
+        Err(CdpError::Protocol(_))
+    ));
+    let broken = Fake {
+        incoming: VecDeque::new(),
+        outgoing: vec![],
+    };
+    let mut client = CdpClient::new(broken);
+    assert!(client
+        .poll_events(Duration::from_millis(1))
+        .unwrap()
+        .is_empty());
 }

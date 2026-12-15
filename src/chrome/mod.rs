@@ -71,6 +71,13 @@ pub fn resolve_chrome_binary(
     }
     Err(ChromeError::BinaryNotFound(tried))
 }
+fn platform_name(is_macos: bool) -> &'static str {
+    if is_macos {
+        "macos"
+    } else {
+        "linux"
+    }
+}
 fn executable(p: &Path) -> bool {
     p.is_file() && {
         #[cfg(unix)]
@@ -203,15 +210,30 @@ fn make_pipe() -> io::Result<[RawFd; 2]> {
 
 pub fn spawn_chrome(config: &ChromeConfig) -> Result<ChromeProcess, ChromeError> {
     prepare_profile_dir(&config.profile_dir)?;
-    let binary = config.binary.clone().unwrap_or(resolve_chrome_binary(
-        None,
+    let binary = configured_binary(
+        config.binary.as_deref(),
         env::var("XDOG_CHROME_BIN").ok().as_deref(),
-        if cfg!(target_os = "macos") {
-            "macos"
-        } else {
-            "linux"
-        },
-    )?);
+        platform_name(cfg!(target_os = "macos")),
+    )?;
+    spawn_chrome_resolved(config, &binary, Path::new("xvfb-run"))
+}
+
+fn configured_binary(
+    explicit: Option<&Path>,
+    environment: Option<&str>,
+    platform: &str,
+) -> Result<PathBuf, ChromeError> {
+    if let Some(binary) = explicit {
+        return Ok(binary.to_path_buf());
+    }
+    resolve_chrome_binary(None, environment, platform)
+}
+
+fn spawn_chrome_resolved(
+    config: &ChromeConfig,
+    binary: &Path,
+    xvfb_runner: &Path,
+) -> Result<ChromeProcess, ChromeError> {
     let args = launch_args(config);
     #[cfg(unix)]
     {
@@ -229,7 +251,7 @@ pub fn spawn_chrome(config: &ChromeConfig) -> Result<ChromeProcess, ChromeError>
         };
         let xvfb_login = config.mode == ChromeMode::Xvfb && config.initial_url.is_some();
         let mut cmd = if config.mode == ChromeMode::Xvfb {
-            let mut c = Command::new("xvfb-run");
+            let mut c = Command::new(xvfb_runner);
             c.arg("-a");
             if xvfb_login {
                 let bridge = "set -eu; command -v x11vnc >/dev/null; command -v websockify >/dev/null; test -f /usr/share/novnc/vnc.html; x11vnc -localhost -forever -display \"$DISPLAY\" -rfbport 5900 3>&- 4>&- & websockify --web /usr/share/novnc 127.0.0.1:6080 127.0.0.1:5900 3>&- 4>&- & exec \"$@\"";
@@ -237,14 +259,14 @@ pub fn spawn_chrome(config: &ChromeConfig) -> Result<ChromeProcess, ChromeError>
                     .arg("-c")
                     .arg(bridge)
                     .arg("xdog-login")
-                    .arg(&binary)
+                    .arg(binary)
                     .args(&args);
             } else {
-                c.arg(&binary).args(&args);
+                c.arg(binary).args(&args);
             }
             c
         } else {
-            let mut c = Command::new(&binary);
+            let mut c = Command::new(binary);
             c.args(&args);
             c
         };
