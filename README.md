@@ -7,9 +7,9 @@
 - **最小信任鏈**：僅依賴 Google 官方原版 Chrome 與極少數主流 Rust 基礎套件（`clap`、`libc`、`serde`、`serde_json`，鎖定 `Cargo.lock`），不依賴第三方轉換代理站（如 FxTwitter）、小眾逆向庫、瀏覽器擴充或 Playwright／Puppeteer 框架。
 - **零明文帳密交給 AI**：登入由使用者親手在隔離的專用 Chrome Profile（`chmod 700`）中完成；AI 僅透過純 CLI 取得結構化 Markdown／JSON，絕不接觸帳密或 Cookie。
 - **不開常駐網路埠**：透過 `--remote-debugging-pipe` 經由父子行程管線溝通 CDP，無 `9222` 監聽埠、無公網暴露面。
-- **誠實完整度標記（絕不假成功）**：每次抓取皆明確輸出 `completeness`（`full` / `partial` / `failed`）與逐項缺漏原因，絕不讓截斷內容靜默污染 AI 摘要。
-- **5 條防鎖號硬規則**：嚴格唯讀、隔離單實例 Profile、低頻節流與捲動硬上限、遇驗證牆／429 立即 fail-fast、零憑證輸出。
-- **跨平台（macOS ARM64 ＋ Linux ARM64/x86_64）**：macOS 本機與無頭 Linux VPS（OCI Ampere A1）共用同一份原始碼。
+- **誠實完整度帳本（絕不假成功）**：每次抓取皆輸出統一結構「**來源（URL）＋ 標題 ＋ 完整內容（圖片與影片保留真實網址）**」與機器可讀完整度狀態（`complete` / `partial` / `unavailable`），物理缺塊保留原網址＋一行簡短附註。
+- **雙帳號隔離與防鎖號硬規則**：支援獨立 `--data-dir` 隔離 Profile（建議無頭 Linux 伺服器僅登入次要抓取帳號、主力帳號留在本機），搭配嚴格唯讀、單實例鎖、防呆捲動上限、遇驗證牆／429 立即 fail-fast、零憑證輸出。
+- **跨平台（macOS ARM64 ＋ Linux 無頭伺服器 ARM64／x86_64）**：macOS 本機與無頭 Linux 伺服器共用同一份原始碼。
 
 ## 分期範圍
 

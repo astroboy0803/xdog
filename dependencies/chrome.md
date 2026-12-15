@@ -5,7 +5,7 @@
 | 項目 | 內容 |
 |---|---|
 | 類別 | 外部瀏覽器引擎 |
-| 精確版本與來源 | macOS 本機實測 `Google Chrome 159.0.8154.59`（`/Applications/Google Chrome.app/Contents/MacOS/Google Chrome`）；Linux ARM64 官方 `.deb`（`https://dl.google.com/linux/direct/google-chrome-stable_current_arm64.deb`），OCI 實機版本待 P4 查證 |
+| 精確版本與來源 | macOS 本機實測 `Google Chrome 159.0.8154.59`（`/Applications/Google Chrome.app/Contents/MacOS/Google Chrome`）；Linux ARM64 官方 `.deb`（`https://dl.google.com/linux/direct/google-chrome-stable_current_arm64.deb`），無頭 Linux 實機版本待 P4 查證 |
 | 用途 | 提供原廠 TLS／HTTP3／JS 執行環境與 Chrome DevTools Protocol（CDP）管線通道，供 `xdog` 以 `Network.enable` 攔截 `x.com` 原生回應並維持隔離專用 Profile 登入態 |
 | 查證方式與日期 | `2026-12-14`；官方文件與本機查核（`--remote-debugging-pipe` 與 `x.com` 實機端到端行為待 P3／P4 顯式測試驗證） |
 

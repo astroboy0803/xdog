@@ -3,63 +3,60 @@
 ## 驗收原則
 
 - 遵循 [SDD 規範](../../standards/sdd/standard.md) 與 [專案測試要求](../../standards/project/testing.md)。
-- 預設測試全部離線，使用 `FakeTransport` 與合成 X GraphQL／DOM fixture 執行，絕不連網或啟動真實 Chrome。
-- 真實 `x.com` 5 類網址驗證列為顯式測試（`#[ignore]`），須經使用者明示授權才執行。
+- 全部預設測試離線執行，以 `FakeTransport` 與合成 GraphQL／DOM fixtures 覆蓋正常、邊界與防呆場景。
 
-## 測試範圍：URL 驗證、5 類內容解析、完整度判定與 5 條防鎖號規則
+## BDD 測試案例
 
-### X-T01：X.com 網址白名單驗證與追蹤參數清理
+### X-T01：URL 白名單驗證與追蹤參數清理
 對應規格：[spec.md](spec.md) `X-01`
-- **Given**：合法 `x.com`、`twitter.com`、`mobile.x.com` 貼文網址、`/i/article/<id>` 網址（含 `?s=20&t=xxx`），以及非白名單網址（`https://evil.com/status/1`、`http://127.0.0.1/status/1`、`file:///etc/passwd`）。
+- **Given**：合法 `x.com`／`twitter.com`／`mobile.x.com` 貼文與 `/i/article/<id>` 網址，以及非法外部／內網／`file://` 網址。
 - **When**：呼叫 `normalize_url`。
-- **Then**：合法網址標準化為 `https://x.com/...` 且移除追蹤參數；所有非白名單與無效 ID 網址皆回傳 `XError::InvalidUrl`。
+- **Then**：合法網址標準化並去除追蹤參數；所有非法網址回傳 `XError::InvalidUrl`。
 
-### X-T02：一般推文＋Note Tweet 長文＋連結展開＋媒體資訊解析
-對應規格：[spec.md](spec.md) `X-02`、`X-05`
-- **Given**：假 `CdpTransport` 注入含 Note Tweet 長文（> 280 字）、`t.co` 短網址與多張圖片／影片變體的合成 `TweetDetail` GraphQL JSON。
+### X-T02：一般推文＋Note Tweet 長文＋展開連結＋真實圖影 URL（絕無 `blob:`）
+對應規格：[spec.md](spec.md) `X-02`、`X-06`
+- **Given**：合成 `TweetDetail` JSON，含 >280 字 Note Tweet、`t.co` 對應完整 `expanded_url`、多圖與 MP4 影片變體。
 - **When**：呼叫 `fetch_url`。
-- **Then**：回傳 `XDocument`，`completeness == Full`，正文為完整展開長文、`t.co` 還原為 `expanded_url`、圖片與最高畫質影片 URL 齊全。
+- **Then**：輸出含 `source_url`、`title`、完整展開長文、真實展開連結與真實圖片／MP4 URL，`completeness == Full`。
 
-### X-T03：Quote Tweet 完整解析與被刪引用 Tombstone 處理
-對應規格：[spec.md](spec.md) `X-02`、`X-05`
-- **Given**：兩組合成 `TweetDetail` JSON：（1）含完整被引用推文；（2）被引用推文為 deleted／protected tombstone。
+### X-T03：Quote Tweet `depth=1` 補抓與獨立 Request Ledger 防混線＋Tombstone 保留原網址
+對應規格：[spec.md](spec.md) `X-02`、`X-06`
+- **Given**：（1）主文引用一篇被截斷的長文 Quote，假輸送層於主導覽與子導覽各自送出不同 `request_id` 的回應；（2）主文引用一篇已刪除／鎖推 Tombstone。
 - **When**：分別呼叫 `fetch_url`。
-- **Then**：（1）雙邊正文與作者完整且 `completeness == Full`；（2）主貼文完整、Quote 記錄 tombstone 原因，且 `completeness == Partial`、`missing_reasons` 非空。
+- **Then**：（1）子導覽補抓被引用全文且未與主文回應混線，不超過 `depth=1`；（2）Tombstone 保留被引用原網址與 `Unavailable` 狀態，`completeness == Partial`。
 
-### X-T04：X Articles Network 優先解析與 DOM 兜底標記
-對應規格：[spec.md](spec.md) `X-03`、`X-05`
-- **Given**：（1）含完整 Article 結構化區塊的 GraphQL JSON；（2）僅含預覽的 GraphQL JSON 搭配唯讀 DOM 回傳完整 Article 正文。
+### X-T04：X Articles 混合解析（DOM 排版＋GraphQL 共同 ID 對齊／`unmatched_media`／`UnsupportedLayout`）
+對應規格：[spec.md](spec.md) `X-03`、`X-06`
+- **Given**：（1）DOM 含標題、程式碼區塊、表格與具共同 `media_id` 之圖片，GraphQL 含對應原圖 URL 與 1 張無法對齊的額外媒體；（2）未知新版面 DOM 無法定位正文。
 - **When**：分別呼叫 `fetch_url`。
-- **Then**：（1）由 Network 擷取標題與段落並標記 `Full`；（2）啟用 DOM 兜底擷取正文並於 `aspect_status.article` 標示 `dom_fallback`。
+- **Then**：（1）程式碼保留縮排換行、表格保留結構、可對齊媒體精準掛載、無法對齊媒體歸入 `unmatched_media` 並標 `Partial`；（2）未知版面降級為 `UnsupportedLayout`，不靜默標 `Full`。
 
-### X-T05：作者完整 Thread 過濾路人回覆與 `max_scrolls` 截斷誠實標記
-對應規格：[spec.md](spec.md) `X-04`、`X-05`、`X-SAFE-03`
-- **Given**：合成對話樹包含作者 3 篇連續自回與 2 篇其他使用者回覆；另備一組超過 `max_scrolls = 1` 的長 Thread。
-- **When**：呼叫 `fetch_url`。
-- **Then**：作者 3 篇依序串接、路人回覆被完全排除；超限長 Thread 僅捲動 1 次即停止並回傳 `completeness == Partial` 與截斷原因。
+### X-T05：雙向作者 Thread 串接（含前文＋後文）、排除路人回覆與 `max_scrolls` 上限標記
+對應規格：[spec.md](spec.md) `X-04`、`X-SAFE-03`
+- **Given**：丟入 Thread 第 2 篇網址（上有第 1 篇、下有第 3 篇與 2 篇路人回覆）；另備一組觸及 `max_scrolls = 2` 上限的長串文。
+- **When**：分別呼叫 `fetch_url`。
+- **Then**：第 1→2→3 篇作者貼文依序串接且完全排除路人；觸及上限者停止並標記 `Partial` 與 `"thread_limit_reached"`。
 
-### X-T06：防鎖號規則——登入牆／CAPTCHA／HTTP 429 立即 Fail-Fast 不重試
+### X-T06：登入牆／CAPTCHA／HTTP 429 立即 Fail-Fast 不重試且零憑證外洩
 對應規格：[spec.md](spec.md) `X-SAFE-01`、`X-SAFE-04`、`X-SAFE-05`
-- **Given**：三組假 `CdpTransport` 分別回傳：（1）登入牆 DOM 訊號；（2）CAPTCHA／Arkose 挑戰頁；（3）GraphQL HTTP `429` 回應；且假設回應標頭含敏感 `auth_token` 字串。
-- **When**：分別呼叫 `fetch_url`。
-- **Then**：立即回傳 `AuthRequired`、`ChallengeDetected`、`RateLimited`；對 `Page.navigate` 呼叫次數嚴格為 `1`（零自動重試），零寫入 CDP 指令，且錯誤訊息與輸出完全不含敏感憑證字串。
+- **Given**：三組假輸送層分別模擬登入牆、CAPTCHA 挑戰頁與 HTTP 429，並於回應標頭夾帶假 `auth_token`。
+- **When**：呼叫 `fetch_url`。
+- **Then**：回傳 `AuthRequired`、`ChallengeDetected`、`RateLimited`；`Page.navigate` 嚴格僅呼 1 次（零重試），零寫入操作，輸出與錯誤不含任何憑證字串。
 
 ### X-T07：拒絕非法 `max_scrolls` 參數
 對應規格：[spec.md](spec.md) `X-SAFE-03`
-- **Given**：`FetchOptions { max_scrolls: 99, .. }`。
+- **Given**：`FetchOptions { max_scrolls: 200, .. }`。
 - **When**：呼叫 `fetch_url`。
-- **Then**：未送出任何 CDP 指令即回傳 `XError::InvalidOption`。
+- **Then**：未發送任何 CDP 指令即回傳 `XError::InvalidOption`。
 
-## 測試實作
+## 案例追溯（P1 實作後同步實際測試名稱）
 
-### 案例追溯（P1 實作後同步實際測試名稱）
-
-| 案例 ID | 預定測試位置（P1 建立） | 測試類型 | 執行類別 | 前置資料與失敗控制 | 實際呼叫 | 結果與副作用檢查 | 測試後清理 |
-|---|---|---|---|---|---|---|---|
-| X-T01 | `src/x/test.rs`／`x::test::normalize_url_whitelist_and_reject_ssrf` | 單元 | 預設 | 合法與非法 URL 清單 | `normalize_url` | 標準化正確且拒絕非白名單 | 無 |
-| X-T02 | `src/x/test.rs`／`x::test::fetch_note_tweet_links_and_media_full` | 單元 | 預設 | 合成 `TweetDetail` JSON | `fetch_url` | `Full`、全文展開、URL/媒體齊全 | 無 |
-| X-T03 | `src/x/test.rs`／`x::test::fetch_quote_and_tombstone_partial` | 單元 | 預設 | 完整 Quote 與 Tombstone JSON | `fetch_url` | 完整／Partial 與 `missing_reasons` 正確 | 無 |
-| X-T04 | `src/x/test.rs`／`x::test::fetch_x_article_network_and_dom_fallback` | 單元 | 預設 | Article JSON ＋ DOM 兜底 | `fetch_url` | 正文與來源標記正確 | 無 |
-| X-T05 | `src/x/test.rs`／`x::test::fetch_thread_author_only_and_scroll_cap` | 單元 | 預設 | 混合回覆對話樹 ＋ 長 Thread | `fetch_url` | 排除路人回覆、達上限回 `Partial` | 無 |
-| X-T06 | `src/x/test.rs`／`x::test::fail_fast_on_auth_challenge_rate_limit_no_retry` | 單元 | 預設 | 登入牆／CAPTCHA／429 模擬 | `fetch_url` | 對應錯誤碼、零重試、零憑證外洩 | 無 |
-| X-T07 | `src/x/test.rs`／`x::test::reject_out_of_range_max_scrolls` | 單元 | 預設 | 超界 `max_scrolls` | `fetch_url` | 回 `InvalidOption` 且未發 CDP 指令 | 無 |
+| 案例 ID | 預定測試位置（P1 建立） | 測試類型 | 執行類別 | 驗證重點 |
+|---|---|---|---|---|
+| X-T01 | `src/x/test.rs`／`x::test::normalize_url_whitelist_and_reject_ssrf` | 單元 | 預設 | 白名單標準化與拒絕 SSRF |
+| X-T02 | `src/x/test.rs`／`x::test::fetch_note_tweet_links_and_media_full` | 單元 | 預設 | 來源／標題／長文／展開連結／真實圖影 URL |
+| X-T03 | `src/x/test.rs`／`x::test::fetch_quote_depth1_ledger_isolation_and_tombstone` | 單元 | 預設 | `depth=1` 獨立帳本防混線與 Tombstone 保留原網址 |
+| X-T04 | `src/x/test.rs`／`x::test::fetch_x_article_hybrid_id_alignment_and_degrade` | 單元 | 預設 | DOM＋GraphQL ID 對齊、`unmatched_media`、`UnsupportedLayout` |
+| X-T05 | `src/x/test.rs`／`x::test::fetch_bidirectional_thread_and_scroll_limit` | 單元 | 預設 | 雙向作者串接、排除路人與上限標記 |
+| X-T06 | `src/x/test.rs`／`x::test::fail_fast_on_auth_challenge_rate_limit_no_retry` | 單元 | 預設 | Fail-fast、零重試、零憑證外洩 |
+| X-T07 | `src/x/test.rs`／`x::test::reject_out_of_range_max_scrolls` | 單元 | 預設 | 超界防呆拒絕 |
