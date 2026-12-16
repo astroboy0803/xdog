@@ -76,7 +76,12 @@ fn prepare_profile_enforces_0700_and_blocks_default() {
 #[test]
 fn launch_args_enforce_pipe_and_no_tcp_port() {
     let d = temp();
-    for mode in [ChromeMode::Headless, ChromeMode::Xvfb, ChromeMode::Login] {
+    for mode in [
+        ChromeMode::Headless,
+        ChromeMode::Headed,
+        ChromeMode::Xvfb,
+        ChromeMode::Login,
+    ] {
         let a = launch_args(&ChromeConfig {
             binary: None,
             profile_dir: d.join("p"),
@@ -101,7 +106,39 @@ fn launch_args_enforce_pipe_and_no_tcp_port() {
         } else {
             assert!(!a.contains(&"--headless=new".into()));
         }
+        if mode == ChromeMode::Headed {
+            assert!(a.contains(&"--remote-debugging-pipe".into()));
+            assert!(a.contains(&"--disable-sync".into()));
+            assert!(!a
+                .iter()
+                .any(|arg| arg.contains("UserAgent") || arg.contains("user-agent")));
+        }
     }
+    fs::remove_dir_all(d).unwrap();
+}
+
+#[cfg(unix)]
+#[test]
+fn headed_mode_spawns_original_chrome_with_fd_pipe() {
+    use std::io::Read;
+    use std::os::unix::fs::PermissionsExt;
+
+    let d = temp();
+    let script = d.join("fake-headed-chrome");
+    fs::write(&script, b"#!/bin/sh\nprintf 'headed\\000' >&4\nsleep 0.1\n").unwrap();
+    fs::set_permissions(&script, fs::Permissions::from_mode(0o700)).unwrap();
+    let config = ChromeConfig {
+        binary: Some(script),
+        profile_dir: d.join("headed-profile"),
+        mode: ChromeMode::Headed,
+        initial_url: None,
+    };
+    let mut process = spawn_chrome(&config).unwrap();
+    let mut reader = process.cdp_reader.take().unwrap();
+    let mut frame = [0u8; 7];
+    reader.read_exact(&mut frame).unwrap();
+    assert_eq!(&frame, b"headed\0");
+    process.shutdown();
     fs::remove_dir_all(d).unwrap();
 }
 

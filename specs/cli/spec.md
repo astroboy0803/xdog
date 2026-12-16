@@ -18,7 +18,7 @@
 | 子指令 | 參數與旗標 | 對應規格 |
 |---|---|---|
 | `xdog login` | `[--data-dir <dir>] [--chrome-bin <path>] [--xvfb]` | `CLI-01` |
-| `xdog fetch <url>` | `[--format md\|json] [--out <path>] [--max-scrolls <n>] [--data-dir <dir>] [--chrome-bin <path>] [--xvfb]` | `CLI-02`、`CLI-03` |
+| `xdog fetch <url>` | `[--format md\|json] [--out <path>] [--max-scrolls <n>] [--data-dir <dir>] [--chrome-bin <path>] [--xvfb] [--headed]` | `CLI-02`、`CLI-03` |
 | `xdog status` | `[--format text\|json] [--data-dir <dir>] [--chrome-bin <path>]` | `CLI-04` |
 
 ## 行為規格
@@ -31,8 +31,8 @@
 ### CLI-02：`xdog fetch <url>` 即時抓取與輸出
 - 先透過 `x::normalize_url` 驗證網址，無效立即以結束碼 `2` 退出（不碰鎖與 Chrome）。
 - 取得 `<data_dir>/lock` 獨佔鎖（衝突立即以結束碼 `15` 回傳 `LOCK_BUSY`，不排隊）；不設跨次等待與 `throttle.json`。
-- 啟動隔離無頭原版 Chrome 執行 `x::fetch_url`（`--max-scrolls` 預設 `50`），完成後立刻關閉 Chrome 並釋放鎖。
-- 預設 `--format md` 輸出包含「來源（URL）＋ 標題 ＋ 完整內容（圖影保留真實網址）」與物理缺塊原網址附註的精簡 Markdown；`--format json` 輸出完整 `XDocument` JSON（含完整度帳本）。
+- 預設啟動隔離無頭原版 Chrome 執行 `x::fetch_url`；`--headed` 使用原版有頭 Chrome，`--xvfb` 使用 Linux 虛擬顯示器且優先於 `--headed`。所有模式沿用隔離 Profile 與 CDP FD 3/4，完成後立刻關閉 Chrome 並釋放鎖。
+- 預設 `--format md` 輸出包含「來源（URL）＋ 標題 ＋ 完整內容（圖影保留真實網址）」、可用時的 Quote 來源 URL 與物理缺塊原網址附註的精簡 Markdown；`--format json` 輸出完整 `XDocument` JSON（含完整度帳本）。
 - 指定 `--out <path>` 時以 `atomic_file` 寫入目標檔案（`0600`），stdout 僅印簡短完成摘要。
 
 ### CLI-03：精簡穩定語意結束碼
@@ -45,6 +45,7 @@
   - `14`：`RATE_LIMITED`（HTTP 429／限流，立即停手）
   - `15`：`LOCK_BUSY`（另一 `xdog` 實例正在使用同一 Profile）
   - `1`：其他執行期／Chrome／CDP／I/O 錯誤
+- CDP 類錯誤的 stderr 格式為 `EXECUTION_ERROR: <redacted-message>`；保留排查訊息，但認證欄位須先遮罩。
 
 ### CLI-04：`xdog status` 純離線狀態檢查
 - 不發起任何網路連線、不啟動 Chrome 導向 `x.com`。

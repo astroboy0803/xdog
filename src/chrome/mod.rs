@@ -9,6 +9,7 @@ use std::{
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ChromeMode {
     Headless,
+    Headed,
     Xvfb,
     Login,
 }

@@ -77,6 +77,26 @@ struct Fake {
     calls: Cell<u32>,
     result: Result<XDocument, XError>,
 }
+struct ModeRecorder {
+    seen: Cell<(bool, bool)>,
+}
+impl FetchBackend for ModeRecorder {
+    fn fetch(
+        &mut self,
+        _: &str,
+        _: FetchOptions,
+        _: &Path,
+        _: Option<&Path>,
+        xvfb: bool,
+        headed: bool,
+    ) -> Result<XDocument, XError> {
+        self.seen.set((xvfb, headed));
+        Ok(doc(Completeness::Full))
+    }
+    fn login(&mut self, _: &Path, _: Option<&Path>, _: bool) -> Result<(), String> {
+        Ok(())
+    }
+}
 struct LoginFailure;
 impl FetchBackend for LoginFailure {
     fn fetch(
@@ -85,6 +105,7 @@ impl FetchBackend for LoginFailure {
         _: FetchOptions,
         _: &Path,
         _: Option<&Path>,
+        _: bool,
         _: bool,
     ) -> Result<XDocument, XError> {
         Err(XError::Failed)
@@ -100,6 +121,7 @@ impl FetchBackend for Fake {
         _: FetchOptions,
         _: &Path,
         _: Option<&Path>,
+        _: bool,
         _: bool,
     ) -> Result<XDocument, XError> {
         self.calls.set(self.calls.get() + 1);
@@ -139,6 +161,24 @@ fn fetch_rejects_invalid_url_without_backend() {
     assert_eq!(o.code, 2);
     assert_eq!(b.calls.get(), 0);
     assert!(!d.join("lock").exists());
+    fs::remove_dir_all(d).unwrap();
+}
+
+#[test]
+fn fetch_passes_headed_flag_and_xvfb_takes_precedence() {
+    let d = temp();
+    let mut backend = ModeRecorder {
+        seen: Cell::new((false, false)),
+    };
+    let headed = run(args(&d, &["--headed"]), &mut backend);
+    assert_eq!(headed.code, 0);
+    assert_eq!(backend.seen.get(), (false, true));
+
+    let xvfb_and_headed = run(args(&d, &["--xvfb", "--headed"]), &mut backend);
+    assert_eq!(xvfb_and_headed.code, 0);
+    assert_eq!(backend.seen.get(), (true, true));
+    assert_eq!(fetch_chrome_mode(false, true), ChromeMode::Headed);
+    assert_eq!(fetch_chrome_mode(true, true), ChromeMode::Xvfb);
     fs::remove_dir_all(d).unwrap();
 }
 #[test]
@@ -314,7 +354,7 @@ fn login_help_status_text_and_backend_errors_have_stable_outputs() {
 fn markdown_renders_each_article_kind_and_omits_blob_urls() {
     let mut d = doc(Completeness::Partial);
     d.quote = Some(QuoteItem {
-        url: None,
+        url: Some("https://x.com/quoted_author/status/2".into()),
         text: Some("quoted text".into()),
         state: AspectState::Complete,
     });
@@ -346,6 +386,7 @@ fn markdown_renders_each_article_kind_and_omits_blob_urls() {
     let markdown = render_markdown(&d);
     for expected in [
         "## Quoted post",
+        "Quoted source: https://x.com/quoted_author/status/2",
         "# content-h1",
         "## content-h2",
         "### content-h3",
@@ -395,6 +436,7 @@ fn system_backend_uses_only_a_fake_chrome_process() {
         &d.join("fetch"),
         Some(&waiting),
         false,
+        true,
     );
     assert!(matches!(fetch_result, Err(XError::Cdp(_))));
     fs::remove_dir_all(d).unwrap();
@@ -408,7 +450,23 @@ fn system_backend_fetches_through_a_fake_fd_pipe_cdp_session() {
     let script = d.join("fake-cdp-chrome");
     let fixture = r#"{"fixture":{"tweet":{"rest_id":"1","legacy":{"full_text":"system backend fixture","entities":{"urls":[]},"extended_entities":{"media":[]}}}},"title":"Offline Chrome Fixture","text":"system backend fixture","thread":[],"thread_has_more":false}"#;
     let escaped = fixture.replace('\\', "\\\\").replace('"', "\\\"");
-    let content = format!("#!/bin/bash\nwhile IFS= read -r -d '' frame <&3; do\n id=$(printf '%s' \"$frame\" | sed -n 's/.*\"id\":\\([0-9][0-9]*\\).*/\\1/p')\n case \"$frame\" in\n  *Page.navigate*) result='{{\"loaderId\":\"loader\"}}' ;;\n  *Runtime.evaluate*) result='{{\"result\":{{\"value\":\"{escaped}\"}}}}' ;;\n  *) result='{{}}' ;;\n esac\n printf '{{\"id\":%s,\"result\":%s}}\\0' \"$id\" \"$result\" >&4\ndone\n");
+    let content = r#"#!/bin/bash
+while IFS= read -r -d '' frame <&3; do
+ id=$(printf '%s' "$frame" | sed -n 's/.*"id":\([0-9][0-9]*\).*/\1/p')
+ case "$frame" in
+  *Target.getTargets*) result='{"targetInfos":[{"targetId":"page","type":"page"}]}' ;;
+  *Target.attachToTarget*) result='{"sessionId":"session"}' ;;
+  *Page.navigate*)
+   printf '%s\0' '{"method":"Network.requestWillBeSent","params":{"requestId":"request","loaderId":"loader","request":{"url":"https://x.com/i/api/graphql/hash/TweetDetail?variables=%7B%7D"}}}' '{"method":"Network.responseReceived","params":{"requestId":"request","loaderId":"loader","response":{"status":200}}}' '{"method":"Network.loadingFinished","params":{"requestId":"request","loaderId":"loader"}}' >&4
+   result='{"loaderId":"loader"}' ;;
+  *Network.getResponseBody*) result='{"body":"{}"}' ;;
+  *Runtime.evaluate*) result='{"result":{"value":"__FIXTURE__"}}' ;;
+  *) result='{}' ;;
+ esac
+ printf '{"id":%s,"result":%s}\0' "$id" "$result" >&4
+done
+"#
+    .replace("__FIXTURE__", &escaped);
     fs::write(&script, content).unwrap();
     fs::set_permissions(&script, fs::Permissions::from_mode(0o700)).unwrap();
     let mut backend = SystemBackend;
@@ -418,9 +476,11 @@ fn system_backend_fetches_through_a_fake_fd_pipe_cdp_session() {
             FetchOptions {
                 max_scrolls: 0,
                 timeout_secs: 2,
+                quiet_ms: 1,
             },
             &d,
             Some(&script),
+            false,
             false,
         )
         .unwrap();
@@ -439,7 +499,11 @@ fn semantic_error_mappings_cover_each_public_error_category() {
         (XError::ChallengeDetected, 13, "CHALLENGE_DETECTED"),
         (XError::RateLimited, 14, "RATE_LIMITED"),
         (XError::Failed, 11, "FETCH_FAILED"),
-        (XError::Cdp("transport detail".into()), 1, "EXECUTION_ERROR"),
+        (
+            XError::Cdp("transport auth_token=private-detail".into()),
+            1,
+            "EXECUTION_ERROR: transport [redacted]",
+        ),
     ] {
         assert_eq!(exit_code(&error), expected_code);
         assert_eq!(error_diagnostic(&error), expected_message);
@@ -478,6 +542,13 @@ fn status_reports_safe_profile_and_fetch_errors_keep_semantic_codes() {
     let error = run(args(&d, &[]), &mut b);
     assert_eq!(error.code, 2);
     assert_eq!(error.stderr, "INVALID_OPTION");
+    b.result = Err(XError::Cdp("Remote error: safe diagnostic".into()));
+    let cdp_error = run(args(&d, &[]), &mut b);
+    assert_eq!(cdp_error.code, 1);
+    assert_eq!(
+        cdp_error.stderr,
+        "EXECUTION_ERROR: Remote error: safe diagnostic"
+    );
     fs::remove_dir_all(d).unwrap();
 }
 

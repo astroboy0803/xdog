@@ -1,22 +1,22 @@
 name: Release binaries
 
 on:
-  release:
-    types: [published]
-
-permissions:
-  contents: write
+  push:
+    tags:
+      - 'v*'
 
 jobs:
-  package:
+  build:
     strategy:
       fail-fast: false
       matrix:
         include:
           - runner: macos-15
             target: aarch64-apple-darwin
+            asset_name: xdog-darwin-arm64
           - runner: ubuntu-24.04-arm
             target: aarch64-unknown-linux-gnu
+            asset_name: xdog-linux-arm64
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
@@ -25,11 +25,37 @@ jobs:
           targets: ${{ matrix.target }}
       - run: cargo test --locked
       - run: cargo build --locked --release --target ${{ matrix.target }}
-      - name: Package binary
-        run: tar -czf xdog-${{ github.event.release.tag_name }}-${{ matrix.target }}.tar.gz -C target/${{ matrix.target }}/release xdog
-      - name: Upload release asset
+      - name: Package binary and checksum
+        shell: bash
+        run: |
+          mkdir -p dist
+          cp "target/${{ matrix.target }}/release/xdog" "dist/${{ matrix.asset_name }}"
+          cd dist
+          if [ "${{ matrix.target }}" = "aarch64-apple-darwin" ]; then
+            shasum -a 256 "${{ matrix.asset_name }}" > "${{ matrix.asset_name }}.sha256"
+          else
+            sha256sum "${{ matrix.asset_name }}" > "${{ matrix.asset_name }}.sha256"
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.asset_name }}
+          path: dist/
+
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04-arm
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Create release and upload assets
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ github.event.release.tag_name }}
-          PACKAGE: xdog-${{ github.event.release.tag_name }}-${{ matrix.target }}.tar.gz
-        run: gh release upload "$RELEASE_TAG" "$PACKAGE" --clobber
+        run: |
+          if ! gh release view "${GITHUB_REF_NAME}" --repo "${GITHUB_REPOSITORY}" >/dev/null 2>&1; then
+            gh release create "${GITHUB_REF_NAME}" --repo "${GITHUB_REPOSITORY}" --title "${GITHUB_REF_NAME}" --generate-notes
+          fi
+          gh release upload "${GITHUB_REF_NAME}" dist/* --clobber --repo "${GITHUB_REPOSITORY}"

@@ -10,7 +10,9 @@
 
 - 定義 `CdpTransport` trait（送出 JSON-RPC 請求、讀取並分派回應與事件）。
 - 實作 `\0`（NUL）分隔的 JSON-RPC 幀編碼與解碼，受單調時鐘（`Instant`）deadline 與 `libc::poll` 控制避免阻塞死鎖。
+- 接收端以 16 KiB 區塊讀取並在 transport 保存未完成資料；逾時後保留半幀供下次呼叫續讀，完整幀先從緩衝切出且不丟棄同批後續幀。
 - 管理單調遞增 `id`、選用 `sessionId`、將高頻抵達的 CDP 事件（特別是 `Network.responseReceived`、`Network.loadingFinished`、`Network.loadingFailed`）收集入有上限佇列供上層即時查閱與擷取回應體。
+- 從 Browser-level pipe 呼叫 `Target.getTargets`／必要時 `Target.createTarget`，以 `Target.attachToTarget(flatten=true)` 建立 page session；綁定後未明確指定 session 的 page 指令自動帶入該 `sessionId`。
 
 本目標不負責：
 
@@ -49,12 +51,13 @@
 | `CdpTransport` | Trait | 抽象「送出一幀 JSON 字串／帶 deadline 讀回一幀 JSON 字串」 | `CDP-01` | 無 |
 | `PipeTransport<W, R>` | 結構 | 以 `\0` 分隔讀寫任意 `Write`/`BufRead`（對應 FD 3/4） | `CDP-01` | NUL 幀讀寫與單幀上限 |
 | `CdpClient<T>` | 結構 | 發送 CDP 指令、匹配 `id`、緩衝高頻事件並提供主動輪詢事件 | `CDP-02`、`CDP-03`、`CDP-04` | 事件緩衝與回應配對 |
+| `CdpClient::attach_to_page` | 函式 | 從 Browser-level CDP 找到或建立 page target 並綁定 flattened session | `CDP-05` | Target 列舉／建立、attach 與預設 session |
 
 ## 行為規格
 
 ### CDP-01：NUL 分隔幀編解碼與單幀上限
 - `send_frame` 檢查字串不含 `\0` 且未超過單幀上限（預設 16 MiB，超過或含 `\0` 回傳 `CdpError::Protocol`），寫入位元組並附加單一 `\0` 後 `flush()`。
-- `recv_frame` 持續以單調時鐘 deadline 讀取至下一個 `\0`，剝除尾端 `\0` 並驗證 UTF-8；0 位元組 EOF 回傳 `CdpError::Closed`；半幀 EOF 回傳 `CdpError::Protocol`；超限增量累積立即中止回傳 `CdpError::Protocol`；逾時回傳 `CdpError::Timeout`。
+- `recv_frame` 先檢查持久 `pending` 緩衝是否已有 `\0`，否則等待 readable 後以 16 KiB 區塊讀取；完整幀剝除尾端 `\0` 並驗證 UTF-8。逾時回傳 `CdpError::Timeout` 並保留半幀；0 位元組 EOF 回傳 `CdpError::Closed`；半幀 EOF 或超限回傳 `CdpError::Protocol`。
 
 ### CDP-02：CDP 指令呼叫與高頻事件緩衝
 - 呼叫 `call(method, params, session_id, timeout)` 時產生遞增正整數 `id` 並送出請求。
@@ -66,6 +69,11 @@
 
 ### CDP-04：事件驅動輪詢（供 Network 攔截視窗使用）
 - 提供 `poll_events(timeout)`，在不送出新 CDP 指令的情況下，於 `timeout` 內讀取抵達的網路事件並回傳，讓 `x` 模組在頁面載入與捲動視窗中能即時收到 `Network.loadingFinished` 並呼叫 `Network.getResponseBody`。
+
+### CDP-05：Browser-level pipe 附加 page session
+- 啟動後先以不帶 `sessionId` 的 Browser-level `Target.getTargets` 尋找 `type == "page"` 的 target；找不到時以 `Target.createTarget({"url":"about:blank"})` 建立頁面。
+- 以 `Target.attachToTarget({"targetId":...,"flatten":true})` 附加並保存回傳的 `sessionId`。後續 `call(..., None, ...)` 自動帶入此預設 session，顯式 session 則優先；尚未綁定時維持不帶 session 的離線相容行為。
+- Target bootstrap 指令維持 Browser-level，不帶 page session。
 
 ## 錯誤與失敗行為
 

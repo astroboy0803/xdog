@@ -19,20 +19,22 @@
 - **macOS**：已安裝 Google 官方原版 Chrome（`/Applications/Google Chrome.app/Contents/MacOS/Google Chrome`）。
 - **Linux（無頭伺服器，ARM64／x86_64）**：已安裝 Google 官方原版 Chrome（如 Linux ARM64 `.deb`）；若需於無頭環境執行 `xdog login --xvfb`，另需安裝 `xvfb`、`x11vnc`、`novnc`（`websockify`）。
 
-### 方法一：從 GitHub Releases 下載預編譯執行檔（推薦）
+### 方法一：從 GitHub Releases 下載預編譯單檔（推薦）
 
-前往 [GitHub Releases](https://github.com/astroboy0803/xdog/releases) 下載對應平台壓縮包並解壓至 `PATH`：
+前往 [GitHub Releases](https://github.com/astroboy0803/xdog/releases) 下載對應平台單一執行檔與 `.sha256` 校驗檔，驗證後安裝至 `PATH`：
 
 ```bash
 # macOS (Apple Silicon / ARM64)
-curl -L -o xdog.tar.gz "https://github.com/astroboy0803/xdog/releases/latest/download/xdog-<tag>-aarch64-apple-darwin.tar.gz"
-tar -xzf xdog.tar.gz
-install -m 755 xdog ~/.local/bin/xdog
+curl -fL -o xdog-darwin-arm64 "https://github.com/astroboy0803/xdog/releases/latest/download/xdog-darwin-arm64"
+curl -fL -o xdog-darwin-arm64.sha256 "https://github.com/astroboy0803/xdog/releases/latest/download/xdog-darwin-arm64.sha256"
+shasum -a 256 -c xdog-darwin-arm64.sha256
+install -m 755 xdog-darwin-arm64 ~/.local/bin/xdog
 
 # Linux (ARM64)
-curl -L -o xdog.tar.gz "https://github.com/astroboy0803/xdog/releases/latest/download/xdog-<tag>-aarch64-unknown-linux-gnu.tar.gz"
-tar -xzf xdog.tar.gz
-install -m 755 xdog ~/.local/bin/xdog
+curl -fL -o xdog-linux-arm64 "https://github.com/astroboy0803/xdog/releases/latest/download/xdog-linux-arm64"
+curl -fL -o xdog-linux-arm64.sha256 "https://github.com/astroboy0803/xdog/releases/latest/download/xdog-linux-arm64.sha256"
+sha256sum -c xdog-linux-arm64.sha256
+install -m 755 xdog-linux-arm64 ~/.local/bin/xdog
 ```
 
 ### 方法二：從原始碼建置（Rust）
@@ -87,25 +89,28 @@ ssh -L 6080:127.0.0.1:6080 <user>@<linux-server>
 
 ### 1. 抓取完整內容（`xdog fetch`）
 
-```bash
-# 預設輸出精簡 Markdown（含來源 URL、標題、完整內容與圖片／影片真實網址）
-xdog fetch "https://x.com/example/status/1234567890"
+> **平台推薦模式（零指紋／零 UA 偽裝）**：
+> - **macOS 桌面環境**：建議加上 `--headed`，啟動未改裝原版 Chrome 視窗並透過 `--remote-debugging-pipe` 抓取，避免無頭特徵觸發網站防護。
+> - **無頭 Linux 伺服器**：建議加上 `--xvfb`，於虛擬顯示器內啟動未改裝原版 Chrome 抓取。
 
-# 指定隔離帳號資料目錄
-xdog fetch "https://x.com/example/status/1234567890" --data-dir ~/.local/share/xdog-fetcher
+```bash
+# macOS 推薦：以原版有頭 Chrome 抓取（不改 UA 或瀏覽器指紋），輸出精簡 Markdown
+xdog fetch "https://x.com/example/status/1234567890" --headed
+
+# 無頭 Linux 推薦：以虛擬有頭模式抓取並指定隔離帳號資料目錄
+xdog fetch "https://x.com/example/status/1234567890" --xvfb --data-dir ~/.local/share/xdog-fetcher
 
 # 輸出結構化 JSON（含機器可讀完整度帳本）
-xdog fetch "https://x.com/example/status/1234567890" --format json
+xdog fetch "https://x.com/example/status/1234567890" --headed --format json
 
 # 原子寫入檔案（0600 權限），stdout 僅回傳簡短摘要
-xdog fetch "https://x.com/example/status/1234567890" --out /tmp/article.md
+xdog fetch "https://x.com/example/status/1234567890" --headed --out /tmp/article.md
 
 # 調整長 Thread 防呆捲動上限（預設自動滑到真正結尾，防呆上限 50 次，允許 0..=100）
-xdog fetch "https://x.com/example/status/1234567890" --max-scrolls 80
-
-# 無頭 Linux 若需改以虛擬有頭模式抓取
-xdog fetch "https://x.com/example/status/1234567890" --xvfb
+xdog fetch "https://x.com/example/status/1234567890" --headed --max-scrolls 80
 ```
+
+若同時指定 `--xvfb` 與 `--headed`，會優先使用 `--xvfb`。Linux 無桌面環境請使用 `--xvfb`。
 
 ### 2. 離線檢查環境與 Profile 權限（`xdog status`）
 
@@ -152,7 +157,7 @@ xdog status --format json --data-dir ~/.local/share/xdog-fetcher
 
 ## 分期範圍
 
-- **Phase 1（已完成離線核心與覆蓋率驗收）**：給定 X.com 網址，抓出一般推文、長文（Note Tweet）、X Articles、引用推文（Quote Tweet）與雙向作者完整 Thread 串文。
+- **Phase 1（已完成核心、覆蓋率門檻與 macOS 真實瀏覽器驗收）**：給定 X.com 網址，抓出一般推文、長文（Note Tweet）、X Articles、引用推文（Quote Tweet，含內層長文／Article `depth=1` 補抓）與雙向作者完整 Thread 串文。
 - **Phase 2（後續擴充）**：從使用者歷史記錄抓取書籤（Bookmarks，含原生書籤資料夾）與喜歡的內容（Likes）網址清單，直接串接 Phase 1 管線。
 
 ## 專案文件入口

@@ -13,6 +13,7 @@ impl FetchBackend for Noop {
         _: &Path,
         _: Option<&Path>,
         _: bool,
+        _: bool,
     ) -> Result<XDocument, XError> {
         Err(XError::Failed)
     }

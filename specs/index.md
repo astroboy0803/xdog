@@ -6,12 +6,12 @@
 
 | 程式檔案路徑 | SHA-256 | 主要 SDD 文件路徑 |
 |---|---|---|
-| [`src/bin/coverage-run.rs`](../src/bin/coverage-run.rs) | `a515ea122a78450987d94f9435e5b36f5cc834ac16796ce55fbdee7b8b08a1e7` | [specs/bin/coverage-run/spec.md](bin/coverage-run/spec.md) |
+| [`src/bin/coverage-run.rs`](../src/bin/coverage-run.rs) | `d9872ff47750099c32de8d026387c4e18f324095fb2521728fc16d30178d6a8d` | [specs/bin/coverage-run/spec.md](bin/coverage-run/spec.md) |
 | [`src/bin/coverage-gate.rs`](../src/bin/coverage-gate.rs) | `99e9b5226aee02f65ce4a6e3acb4a3a7daffc5e62f8cfac1d9a9f5cc80326553` | [specs/bin/coverage-gate/spec.md](bin/coverage-gate/spec.md) |
-| [`src/cdp/mod.rs`](../src/cdp/mod.rs) | `9c647f66c6d38d3aa2660ae962c70ef914f10cc3c2d9df9e4330aacdbd677fc6` | [specs/cdp/spec.md](cdp/spec.md) |
-| [`src/chrome/mod.rs`](../src/chrome/mod.rs) | `b0da36d7827d0458de68fba08a721cd03997eae427144e9d663eefb714546c96` | [specs/chrome/spec.md](chrome/spec.md) |
-| [`src/x/mod.rs`](../src/x/mod.rs) | `699ade77127da0207a71e7dd9613929f64b81a0a4f616430b6f9ce26b6f93bca` | [specs/x/spec.md](x/spec.md) |
-| [`src/cli/mod.rs`](../src/cli/mod.rs) | `c55dbc6c119cbc6202048397381a0edc95d3ec336266d2ca5558c766dcdb8ea0` | [specs/cli/spec.md](cli/spec.md) |
+| [`src/cdp/mod.rs`](../src/cdp/mod.rs) | `849bbe2b477470a8a811142d4cf9bfd0e616819d82946f9e6192251218ae8395` | [specs/cdp/spec.md](cdp/spec.md) |
+| [`src/chrome/mod.rs`](../src/chrome/mod.rs) | `d7ee7883245134b4686ded1af44ee06dc4cc5573ca495a83822670d5e25f79e2` | [specs/chrome/spec.md](chrome/spec.md) |
+| [`src/x/mod.rs`](../src/x/mod.rs) | `8b13ebf8065f186075e0eb72701f6ed7a6b3074c3e75cbe1aa17efbbaf724df8` | [specs/x/spec.md](x/spec.md) |
+| [`src/cli/mod.rs`](../src/cli/mod.rs) | `12c55273fa3b37cdf3081f41baee618a7e0b62d104051792329f3193d2ed0300` | [specs/cli/spec.md](cli/spec.md) |
 | [`src/lib.rs`](../src/lib.rs) | `22fa6c43821a8a73cabbf19a2cff07ab307bb8ebfc816df32978d6a8a43e7d38` | [specs/cli/spec.md](cli/spec.md) |
 | [`src/main.rs`](../src/main.rs) | `246bfca8c9e293b2b3cde960a9f081de3955dd382edd02e4d2c840a0dfee547d` | [specs/cli/spec.md](cli/spec.md) |
 | [`src/tools/atomic_file.rs`](../src/tools/atomic_file.rs) | `4ced3590ec9ce7cfbf1c9cdcf63baaa90de6494a0df9b3542bb3ec3105a83db9` | [specs/tools/atomic_file/spec.md](tools/atomic_file/spec.md) |

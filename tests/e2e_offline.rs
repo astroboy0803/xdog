@@ -21,11 +21,24 @@ impl CdpTransport for FixturePipe {
         let id = req["id"].as_u64().unwrap();
         let result = if req["method"] == "Runtime.evaluate" {
             json!({"result":{"value":json!({"fixture":self.fixture}).to_string()}})
+        } else if req["method"] == "Page.navigate" {
+            json!({"loaderId":"loader"})
+        } else if req["method"] == "Network.getResponseBody" {
+            json!({"body":self.fixture.to_string()})
         } else {
             json!({})
         };
         self.incoming
             .push_back(json!({"id":id,"result":result}).to_string());
+        if req["method"] == "Page.navigate" {
+            for event in [
+                json!({"method":"Network.requestWillBeSent","params":{"requestId":"request","loaderId":"loader","request":{"url":"https://x.com/i/api/graphql/hash/TweetDetail?variables=%7B%7D"}}}),
+                json!({"method":"Network.responseReceived","params":{"requestId":"request","loaderId":"loader","response":{"status":200}}}),
+                json!({"method":"Network.loadingFinished","params":{"requestId":"request","loaderId":"loader"}}),
+            ] {
+                self.incoming.push_back(event.to_string());
+            }
+        }
         Ok(())
     }
     fn recv_frame(&mut self, _: Instant) -> Result<String, CdpError> {
@@ -40,6 +53,7 @@ impl FetchBackend for Offline {
         options: FetchOptions,
         _: &Path,
         _: Option<&Path>,
+        _: bool,
         _: bool,
     ) -> Result<XDocument, XError> {
         let fixture = json!({"tweet":{"rest_id":"42","legacy":{"id_str":"42","full_text":"offline fixture body","entities":{"urls":[]},"extended_entities":{"media":[]}}}});

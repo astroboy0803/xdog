@@ -12,14 +12,17 @@ xdog login
 xdog login --xvfb --data-dir ~/.local/share/xdog-fetcher
 ```
 
-## 抓取單篇／長文／X Article／Thread（收到即抓、抓完即結束）
+## 抓取單篇／長文／X Article／Quote／Thread（收到即抓、抓完即結束）
 
 ```bash
-# 預設輸出精簡 Markdown（含來源 URL、標題、完整內容、圖影真實網址與缺塊原網址附註）
-xdog fetch "https://x.com/example/status/1234567890"
+# macOS 推薦（零指紋／零 UA 偽裝）：以原版有頭 Chrome 抓取並輸出精簡 Markdown
+xdog fetch "https://x.com/example/status/1234567890" --headed
+
+# 無頭 Linux 伺服器推薦：透過虛擬顯示器執行原版 Chrome 並指定次要帳號目錄
+xdog fetch "https://x.com/example/status/1234567890" --xvfb --data-dir ~/.local/share/xdog-fetcher
 
 # 輸出結構化 JSON（含機器可讀完整度帳本）並以原子寫入落盤（0600）
-xdog fetch "https://x.com/example/status/1234567890" --format json --out /tmp/post.json
+xdog fetch "https://x.com/example/status/1234567890" --headed --format json --out /tmp/post.json
 ```
 
 ## 離線檢查環境與 Profile 權限狀態

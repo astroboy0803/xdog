@@ -12,7 +12,7 @@
 - 建立與檢查獨立 `--user-data-dir`（權限強制 `0700`），嚴禁指向使用者日常主力 Chrome／Safari Profile。
 - Headless 與 Xvfb 擷取模式透過 POSIX `pipe`＋`dup2` 掛接 FD 3（寫入 Chrome）與 FD 4（從 Chrome 讀取），啟動 `--remote-debugging-pipe`（零 TCP 埠）。
 - Login 模式以乾淨原版 Chrome 視窗供使用者操作，不建立或掛接 FD 3/4，也不傳入任何 remote debugging 參數；只帶獨立 `--user-data-dir`、`--no-first-run`、`--no-default-browser-check` 與登入網址。
-- 支援日常 `--headless=new`、Linux 選用 `--xvfb`，以及 `xdog login` 的有頭視窗（macOS）或僅綁 `127.0.0.1` 的臨時 `xvfb+x11vnc+novnc`（Linux）。
+- 支援日常 `--headless=new`、原版有頭 `--headed`、Linux 選用 `--xvfb`，以及 `xdog login` 的乾淨視窗（macOS）或僅綁 `127.0.0.1` 的臨時 `xvfb+x11vnc+novnc`（Linux）。
 - 確保 `Drop` 或顯式關閉時先關閉管線、等待正常退出，逾時則依序送出 `SIGTERM`／`SIGKILL` 並 `waitpid` 回收。
 
 本目標不負責：
@@ -43,10 +43,11 @@
 - 拒絕將系統預設主力 Chrome Profile 路徑（如 macOS `~/Library/Application Support/Google/Chrome`、Linux `~/.config/google-chrome`）傳入 `--user-data-dir`，回傳 `ChromeError::UnsafeProfilePath`。
 
 ### CHR-03：依模式啟動擷取瀏覽器或乾淨登入視窗
-- Headless 與 Xvfb 擷取模式必帶 `--remote-debugging-pipe`、`--user-data-dir=<isolated>`、`--no-first-run`、`--no-default-browser-check`、`--disable-sync`，並以 FD 3/4 傳輸 CDP。
+- Headless、Headed 與 Xvfb 擷取模式必帶 `--remote-debugging-pipe`、`--user-data-dir=<isolated>`、`--no-first-run`、`--no-default-browser-check`、`--disable-sync`，並以 FD 3/4 傳輸 CDP。
+- Headless 模式加上 `--headless=new`；Headed 模式使用原版有頭 Chrome，不帶 headless 或 UA／指紋覆寫；Xvfb 模式由 `xvfb-run` 包裝有頭 Chrome。
 - Login 模式供人工登入使用，不帶 `--remote-debugging-pipe`、不建立或掛接 FD 3/4、不帶 `--remote-debugging-port` 或其他 remote debugging 參數；啟動參數只含 `--user-data-dir=<isolated>`、`--no-first-run`、`--no-default-browser-check` 與指定登入網址，不附加 `--disable-sync`、headless 或其他自動化旗標。
 - 所有模式嚴禁帶入 `--remote-debugging-port`。
-- 日常抓取預設附加 `--headless=new`；若指定 `--xvfb` 則由 `xvfb-run` 包裝有頭擷取執行。
+- 日常抓取預設附加 `--headless=new`；指定 `--headed` 使用原版有頭 Chrome；若同時指定 `--xvfb` 與 `--headed`，以 Xvfb 模式執行。
 
 ### CHR-04：子行程安全回收
 - `ChromeProcess::shutdown()` 與 `Drop` 先關閉存在的 FD 3/4 管線（Login 模式沒有管線），再等待 Chrome 於寬限時間內退出；逾時送出 `SIGTERM`，再逾時送出 `SIGKILL` 並 `waitpid`，確保不留殭屍或孤兒 Chrome 行程。

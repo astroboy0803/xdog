@@ -43,6 +43,31 @@ fn pipe_transport_nul_framing_eof_and_limits() {
     ));
 }
 
+#[cfg(unix)]
+#[test]
+fn pipe_transport_preserves_partial_frame_across_deadline() {
+    use std::{os::fd::AsRawFd, os::unix::net::UnixStream};
+
+    let (mut writer, reader) = UnixStream::pair().unwrap();
+    reader.set_nonblocking(true).unwrap();
+    let fd = reader.as_raw_fd();
+    let mut transport = PipeTransport::new(Vec::<u8>::new(), reader).with_poll_fd(fd);
+    writer.write_all(b"{\"partial\"").unwrap();
+    assert_eq!(
+        transport.recv_frame(Instant::now() + Duration::from_millis(25)),
+        Err(CdpError::Timeout)
+    );
+    assert_eq!(transport.pending, b"{\"partial\"");
+
+    writer.write_all(b":true}\0").unwrap();
+    assert_eq!(
+        transport
+            .recv_frame(Instant::now() + Duration::from_secs(1))
+            .unwrap(),
+        "{\"partial\":true}"
+    );
+}
+
 struct Fake {
     incoming: std::collections::VecDeque<String>,
     outgoing: Vec<String>,
@@ -86,6 +111,100 @@ fn client_buffers_network_events_and_matches_responses() {
     assert_eq!(ev.len(), 2);
     assert_eq!(ev[0]["method"], "Network.responseReceived");
     assert!(c.drain_events().is_empty());
+}
+
+#[test]
+fn attach_to_page_uses_existing_target_and_binds_default_session() {
+    let fake = Fake {
+        incoming: [
+            json!({"id":1,"result":{"targetInfos":[{"targetId":"page-1","type":"page"}]}})
+                .to_string(),
+            json!({"id":2,"result":{"sessionId":"session-1"}}).to_string(),
+            json!({"id":3,"result":{}}).to_string(),
+        ]
+        .into(),
+        outgoing: vec![],
+    };
+    let mut client = CdpClient::new(fake);
+    assert_eq!(
+        client.attach_to_page(Duration::from_secs(1)).unwrap(),
+        "session-1"
+    );
+    client
+        .call("Page.enable", json!({}), None, Duration::from_secs(1))
+        .unwrap();
+    let frames: Vec<Value> = client
+        .transport_mut()
+        .outgoing
+        .iter()
+        .map(|frame| serde_json::from_str(frame).unwrap())
+        .collect();
+    assert_eq!(frames[0]["method"], "Target.getTargets");
+    assert!(frames[0].get("sessionId").is_none());
+    assert_eq!(frames[1]["method"], "Target.attachToTarget");
+    assert_eq!(frames[1]["params"]["targetId"], "page-1");
+    assert_eq!(frames[1]["params"]["flatten"], true);
+    assert!(frames[1].get("sessionId").is_none());
+    assert_eq!(frames[2]["sessionId"], "session-1");
+}
+
+#[test]
+fn attach_to_page_creates_target_when_browser_has_no_page() {
+    let fake = Fake {
+        incoming: [
+            json!({"id":1,"result":{"targetInfos":[{"targetId":"worker-1","type":"service_worker"}]}})
+                .to_string(),
+            json!({"id":2,"result":{"targetId":"new-page"}}).to_string(),
+            json!({"id":3,"result":{"sessionId":"new-session"}}).to_string(),
+        ]
+        .into(),
+        outgoing: vec![],
+    };
+    let mut client = CdpClient::new(fake);
+    assert_eq!(
+        client.attach_to_page(Duration::from_secs(1)).unwrap(),
+        "new-session"
+    );
+    let frames: Vec<Value> = client
+        .transport_mut()
+        .outgoing
+        .iter()
+        .map(|frame| serde_json::from_str(frame).unwrap())
+        .collect();
+    assert_eq!(frames[1]["method"], "Target.createTarget");
+    assert_eq!(frames[1]["params"]["url"], "about:blank");
+    assert_eq!(frames[2]["method"], "Target.attachToTarget");
+    assert_eq!(frames[2]["params"]["targetId"], "new-page");
+}
+
+#[test]
+fn attach_to_page_reports_missing_target_and_session_identifiers() {
+    let no_target_id = Fake {
+        incoming: [
+            json!({"id":1,"result":{"targetInfos":[]}}).to_string(),
+            json!({"id":2,"result":{}}).to_string(),
+        ]
+        .into(),
+        outgoing: vec![],
+    };
+    assert!(matches!(
+        CdpClient::new(no_target_id).attach_to_page(Duration::from_secs(1)),
+        Err(CdpError::Protocol(message)) if message.contains("targetId")
+    ));
+
+    let no_session_id = Fake {
+        incoming: [
+            json!({"id":1,"result":{"targetInfos":[{"targetId":"page","type":"page"}]}})
+                .to_string(),
+            json!({"id":2,"result":{}}).to_string(),
+        ]
+        .into(),
+        outgoing: vec![],
+    };
+    assert!(matches!(
+        CdpClient::new(no_session_id).attach_to_page(Duration::from_secs(1)),
+        Err(CdpError::Protocol(message)) if message.contains("sessionId")
+    ));
 }
 
 #[test]

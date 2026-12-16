@@ -164,7 +164,23 @@ fn run_xdog_fetch_probe(executable: &Path, profile_dir: &Path, index: usize) -> 
         let chrome = profile_dir.join("fake-chrome-probe");
         let fixture = r#"{"fixture":{"tweet":{"rest_id":"1","legacy":{"full_text":"coverage probe body","entities":{"urls":[]},"extended_entities":{"media":[]}}}},"title":"Coverage probe","text":"coverage probe body","thread":[],"thread_has_more":false}"#;
         let escaped = fixture.replace('\\', "\\\\").replace('"', "\\\"");
-        let script = format!("#!/bin/bash\nwhile IFS= read -r -d '' frame <&3; do\n id=$(printf '%s' \"$frame\" | sed -n 's/.*\"id\":\\([0-9][0-9]*\\).*/\\1/p')\n case \"$frame\" in\n  *Page.navigate*) result='{{\"loaderId\":\"loader\"}}' ;;\n  *Runtime.evaluate*) result='{{\"result\":{{\"value\":\"{escaped}\"}}}}' ;;\n  *) result='{{}}' ;;\n esac\n printf '{{\"id\":%s,\"result\":%s}}\\0' \"$id\" \"$result\" >&4\ndone\n");
+        let script = r#"#!/bin/bash
+while IFS= read -r -d '' frame <&3; do
+ id=$(printf '%s' "$frame" | sed -n 's/.*"id":\([0-9][0-9]*\).*/\1/p')
+ case "$frame" in
+  *Target.getTargets*) result='{"targetInfos":[{"targetId":"page","type":"page"}]}' ;;
+  *Target.attachToTarget*) result='{"sessionId":"session"}' ;;
+  *Page.navigate*)
+   printf '%s\0' '{"method":"Network.requestWillBeSent","params":{"requestId":"request","loaderId":"loader","request":{"url":"https://x.com/i/api/graphql/hash/TweetDetail?variables=%7B%7D"}}}' '{"method":"Network.responseReceived","params":{"requestId":"request","loaderId":"loader","response":{"status":200}}}' '{"method":"Network.loadingFinished","params":{"requestId":"request","loaderId":"loader"}}' >&4
+   result='{"loaderId":"loader"}' ;;
+  *Network.getResponseBody*) result='{"body":"{}"}' ;;
+  *Runtime.evaluate*) result='{"result":{"value":"__FIXTURE__"}}' ;;
+  *) result='{}' ;;
+ esac
+ printf '{"id":%s,"result":%s}\0' "$id" "$result" >&4
+done
+"#
+        .replace("__FIXTURE__", &escaped);
         fs::write(&chrome, script)?;
         fs::set_permissions(&chrome, fs::Permissions::from_mode(0o700))?;
         let output = run(Command::new(executable)

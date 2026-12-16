@@ -44,6 +44,8 @@ pub enum Command {
         chrome_bin: Option<PathBuf>,
         #[arg(long)]
         xvfb: bool,
+        #[arg(long)]
+        headed: bool,
     },
     Status {
         #[arg(long, value_enum, default_value = "text")]
@@ -78,6 +80,7 @@ pub trait FetchBackend {
         data_dir: &Path,
         chrome_bin: Option<&Path>,
         xvfb: bool,
+        headed: bool,
     ) -> Result<XDocument, XError>;
     fn login(
         &mut self,
@@ -123,15 +126,15 @@ fn map_lock(e: LockError) -> i32 {
         1
     }
 }
-fn error_diagnostic(error: &XError) -> &'static str {
+fn error_diagnostic(error: &XError) -> String {
     match error {
-        XError::InvalidUrl => "INVALID_URL",
-        XError::InvalidOption => "INVALID_OPTION",
-        XError::AuthRequired => "AUTH_REQUIRED",
-        XError::ChallengeDetected => "CHALLENGE_DETECTED",
-        XError::RateLimited => "RATE_LIMITED",
-        XError::Failed => "FETCH_FAILED",
-        XError::Cdp(_) => "EXECUTION_ERROR",
+        XError::InvalidUrl => "INVALID_URL".into(),
+        XError::InvalidOption => "INVALID_OPTION".into(),
+        XError::AuthRequired => "AUTH_REQUIRED".into(),
+        XError::ChallengeDetected => "CHALLENGE_DETECTED".into(),
+        XError::RateLimited => "RATE_LIMITED".into(),
+        XError::Failed => "FETCH_FAILED".into(),
+        XError::Cdp(message) => format!("EXECUTION_ERROR: {}", x::redact(message)),
     }
 }
 
@@ -171,6 +174,7 @@ fn run_args(args: Vec<String>, backend: &mut dyn FetchBackend) -> RunOutput {
             data_dir: dir,
             chrome_bin,
             xvfb,
+            headed,
         } => {
             if x::normalize_url(&url).is_err() {
                 return RunOutput {
@@ -213,13 +217,14 @@ fn run_args(args: Vec<String>, backend: &mut dyn FetchBackend) -> RunOutput {
                 &dir,
                 chrome_bin.as_deref(),
                 xvfb,
+                headed,
             ) {
                 Ok(d) => d,
                 Err(e) => {
                     return RunOutput {
                         code: exit_code(&e),
                         stdout: String::new(),
-                        stderr: error_diagnostic(&e).into(),
+                        stderr: error_diagnostic(&e),
                     }
                 }
             };
@@ -364,7 +369,11 @@ pub fn render_markdown(d: &XDocument) -> String {
                 s.push_str(&format!("\nUnavailable quoted content: {u}\n"));
             }
         } else if let Some(t) = &q.text {
-            s.push_str(&format!("\n## Quoted post\n\n{t}\n"));
+            s.push_str("\n## Quoted post\n\n");
+            if let Some(url) = &q.url {
+                s.push_str(&format!("Quoted source: {url}\n\n"));
+            }
+            s.push_str(&format!("{t}\n"));
         }
     }
     if !d.article_blocks.is_empty() {
@@ -411,6 +420,15 @@ pub fn render_markdown(d: &XDocument) -> String {
 
 pub struct SystemBackend;
 static LOGIN_INTERRUPTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+fn fetch_chrome_mode(xvfb: bool, headed: bool) -> ChromeMode {
+    if xvfb {
+        ChromeMode::Xvfb
+    } else if headed {
+        ChromeMode::Headed
+    } else {
+        ChromeMode::Headless
+    }
+}
 #[cfg(unix)]
 extern "C" fn login_interrupt(_: libc::c_int) {
     LOGIN_INTERRUPTED.store(true, std::sync::atomic::Ordering::SeqCst);
@@ -423,16 +441,13 @@ impl FetchBackend for SystemBackend {
         data: &Path,
         bin: Option<&Path>,
         xvfb: bool,
+        headed: bool,
     ) -> Result<XDocument, XError> {
         let profile = data.join("profile");
         let config = ChromeConfig {
             binary: bin.map(Path::to_path_buf),
             profile_dir: profile,
-            mode: if xvfb {
-                ChromeMode::Xvfb
-            } else {
-                ChromeMode::Headless
-            },
+            mode: fetch_chrome_mode(xvfb, headed),
             initial_url: None,
         };
         let mut process = chrome::spawn_chrome(&config).map_err(|e| XError::Cdp(e.to_string()))?;
@@ -448,7 +463,10 @@ impl FetchBackend for SystemBackend {
         let fd = reader.as_raw_fd();
         let transport = PipeTransport::new(writer, reader).with_poll_fd(fd);
         let mut client = CdpClient::new(transport);
-        let result = x::fetch_url(&mut client, url, options);
+        let result = client
+            .attach_to_page(std::time::Duration::from_secs(options.timeout_secs.max(1)))
+            .map_err(|error| XError::Cdp(x::redact(&error.to_string())))
+            .and_then(|_| x::fetch_url(&mut client, url, options));
         drop(client);
         process.shutdown();
         result

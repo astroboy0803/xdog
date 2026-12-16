@@ -33,6 +33,7 @@ pub struct PipeTransport<W, R> {
     reader: R,
     frame_limit: usize,
     poll_fd: Option<i32>,
+    pending: Vec<u8>,
 }
 impl<W: Write, R: Read> PipeTransport<W, R> {
     pub fn new(writer: W, reader: R) -> Self {
@@ -41,6 +42,7 @@ impl<W: Write, R: Read> PipeTransport<W, R> {
             reader,
             frame_limit: DEFAULT_FRAME_LIMIT,
             poll_fd: None,
+            pending: Vec::new(),
         }
     }
     pub fn with_limits(writer: W, reader: R, frame_limit: usize) -> Self {
@@ -49,6 +51,7 @@ impl<W: Write, R: Read> PipeTransport<W, R> {
             reader,
             frame_limit,
             poll_fd: None,
+            pending: Vec::new(),
         }
     }
     pub fn with_poll_fd(mut self, fd: i32) -> Self {
@@ -101,26 +104,30 @@ impl<W: Write, R: Read> CdpTransport for PipeTransport<W, R> {
             .map_err(|e| CdpError::Transport(e.to_string()))
     }
     fn recv_frame(&mut self, deadline: Instant) -> Result<String, CdpError> {
-        let mut bytes = Vec::new();
         loop {
+            if let Some(end) = self.pending.iter().position(|byte| *byte == 0) {
+                if end > self.frame_limit {
+                    self.pending.drain(..=end);
+                    return Err(CdpError::Protocol("frame exceeds limit".into()));
+                }
+                let bytes: Vec<_> = self.pending.drain(..end).collect();
+                self.pending.drain(..1);
+                return String::from_utf8(bytes)
+                    .map_err(|_| CdpError::Protocol("frame is not UTF-8".into()));
+            }
+            if self.pending.len() > self.frame_limit {
+                self.pending.clear();
+                return Err(CdpError::Protocol("frame exceeds limit".into()));
+            }
             if Instant::now() >= deadline {
                 return Err(CdpError::Timeout);
             }
             self.readable(deadline)?;
-            let mut byte = [0];
-            match self.reader.read(&mut byte) {
-                Ok(0) if bytes.is_empty() => return Err(CdpError::Closed),
+            let mut chunk = [0u8; 16_384];
+            match self.reader.read(&mut chunk) {
+                Ok(0) if self.pending.is_empty() => return Err(CdpError::Closed),
                 Ok(0) => return Err(CdpError::Protocol("truncated frame".into())),
-                Ok(_) if byte[0] == 0 => {
-                    return String::from_utf8(bytes)
-                        .map_err(|_| CdpError::Protocol("frame is not UTF-8".into()))
-                }
-                Ok(_) => {
-                    bytes.push(byte[0]);
-                    if bytes.len() > self.frame_limit {
-                        return Err(CdpError::Protocol("frame exceeds limit".into()));
-                    }
-                }
+                Ok(count) => self.pending.extend_from_slice(&chunk[..count]),
                 Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
                 Err(e) if e.kind() == io::ErrorKind::WouldBlock => continue,
                 Err(e) => return Err(CdpError::Transport(e.to_string())),
@@ -132,6 +139,7 @@ impl<W: Write, R: Read> CdpTransport for PipeTransport<W, R> {
 pub struct CdpClient<T> {
     transport: T,
     next_id: u64,
+    default_session_id: Option<String>,
     events: VecDeque<Value>,
     event_limit: usize,
     dropped_events: usize,
@@ -144,6 +152,7 @@ impl<T: CdpTransport> CdpClient<T> {
         Self {
             transport,
             next_id: 1,
+            default_session_id: None,
             events: VecDeque::new(),
             event_limit: event_limit.max(1),
             dropped_events: 0,
@@ -151,6 +160,42 @@ impl<T: CdpTransport> CdpClient<T> {
     }
     pub fn transport_mut(&mut self) -> &mut T {
         &mut self.transport
+    }
+    pub fn attach_to_page(&mut self, timeout: Duration) -> Result<String, CdpError> {
+        let targets = self.call("Target.getTargets", json!({}), None, timeout)?;
+        let target_id = targets["targetInfos"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .find(|target| target["type"] == "page")
+            .and_then(|target| target["targetId"].as_str())
+            .map(str::to_owned)
+            .map(Ok)
+            .unwrap_or_else(|| {
+                self.call(
+                    "Target.createTarget",
+                    json!({"url":"about:blank"}),
+                    None,
+                    timeout,
+                )?
+                .get("targetId")
+                .and_then(Value::as_str)
+                .map(str::to_owned)
+                .ok_or_else(|| CdpError::Protocol("Target.createTarget omitted targetId".into()))
+            })?;
+        let attached = self.call(
+            "Target.attachToTarget",
+            json!({"targetId":target_id,"flatten":true}),
+            None,
+            timeout,
+        )?;
+        let session_id = attached
+            .get("sessionId")
+            .and_then(Value::as_str)
+            .ok_or_else(|| CdpError::Protocol("Target.attachToTarget omitted sessionId".into()))?
+            .to_owned();
+        self.default_session_id = Some(session_id.clone());
+        Ok(session_id)
     }
     pub fn call(
         &mut self,
@@ -162,7 +207,7 @@ impl<T: CdpTransport> CdpClient<T> {
         let id = self.next_id;
         self.next_id += 1;
         let mut request = json!({"id":id,"method":method,"params":params});
-        if let Some(s) = session_id {
+        if let Some(s) = session_id.or(self.default_session_id.as_deref()) {
             request["sessionId"] = json!(s);
         }
         self.transport.send_frame(&request.to_string())?;
